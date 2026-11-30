@@ -30,6 +30,7 @@ module xl_iob #(
   output logic        dma_busy,
   output logic        scsi_irq,     // interrupt sources (Merlin-II interrupt register bits 8, 18)
   output logic        ether_irq,
+  output logic        nmi,          // the console's break, to the processor's reset pin (a pulse)
 
   // buffer memory (xl_mem)
   output logic        buf_req,
@@ -166,14 +167,14 @@ module xl_iob #(
 
   logic       con_rx;          // a byte from the processor to the console
   logic [7:0] con_rx_byte;
-  logic       con_pending, con_pop;
+  logic       con_pending, con_pop, con_brk;
   logic [7:0] con_byte;
   xl_console console (
     .clk, .reset,
     .key_strobe, .key_down, .key_code,
     .mouse_strobe, .mouse_buttons, .mouse_dx, .mouse_dy,
     .rx_strobe(con_rx), .rx_byte(con_rx_byte),
-    .tx_pending(con_pending), .tx_byte(con_byte), .tx_pop(con_pop)
+    .tx_pending(con_pending), .tx_byte(con_byte), .tx_pop(con_pop), .brk(con_brk)
   );
 
   logic        vm_req, vm_ack;
@@ -229,6 +230,7 @@ module xl_iob #(
   logic [17:0] dma_byte_addr;    // SCSI DMA byte address in the buffer
   logic [31:0] reg_4800, reg_5800, reg_28000;   // 0x04014800: the serial control register (bit 5 the DMA bank)
   logic [7:0]  polled_latch;
+  logic        nmi_wait;
 
   // ---------------------------------------------------------------- buffer memory
   // Clients: console DMA, SCSI DMA, the 82586, the processor (in that order).
@@ -325,6 +327,17 @@ module xl_iob #(
     sync_ir_we <= 1'b0;
     sync_cmd_we <= 1'b0;
     eth_pins_we <= 1'b0;
+    // The console's break, once its last byte is in buffer memory: the
+    // processor's reset request while the serial control register lets it
+    // through (bit 2, Genera's %%MERLIN-SERIAL-CTL-NMI-DISABLE, is 1 while it
+    // may: the FEP leaves the register at 0xA4)
+    nmi <= 1'b0;
+    if (reset) nmi_wait <= 1'b0;
+    else if (con_brk) nmi_wait <= 1'b1;
+    else if (nmi_wait && !con_dma && bc != BC_CON) begin
+      nmi_wait <= 1'b0;
+      nmi <= reg_4800[2];
+    end
     if (reset) begin
       ist <= I_IDLE;
       duscc_rd <= 1'b0;

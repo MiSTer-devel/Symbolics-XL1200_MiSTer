@@ -145,8 +145,8 @@ The FEP kernel has no source on the CD; this is its code, disassembled
   processor: the spec says it cannot happen, because stacks are wired.
 - Reset: the lower bound is the reset stack pointer (F8008000) and the
   limit 112 above it, an empty cache where the first push goes (the chip's
-  reset values aren't documented; the boot PROM stand-in runs on that
-  stack until it sets the bound to the FEP's frame).
+  reset values aren't documented; the Boot ROM stage runs on that stack
+  until it sets the bound to the Device PROM's frame on the boot stack).
 - Refill: when a return leaves FP below the lower bound, the words from the
   old lower bound - 1 down to FP are read from memory into the cache, the
   overflow limit falls by the same count, and the lower bound becomes FP.
@@ -207,7 +207,7 @@ simulated second against 1.7M).
   the icache control register, and Genera writes the prefetcher control
   only twice: 0xFD (enabled, high mark 7, low mark field 14) for the
   microcode checksum, then the saved old value back. So on the real machine
-  both registers hold whatever the boot PROM left (ours is a stand-in): the
+  both registers hold whatever the boot PROM left (ours don't touch them): the
   core resets icache control to 1 (enabled; `%clear-instruction-cache`
   would be a no-op otherwise) and prefetcher control to 0xFD, the one value
   Genera itself uses. The model resets them the same way.

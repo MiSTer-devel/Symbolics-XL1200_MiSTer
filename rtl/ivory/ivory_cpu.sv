@@ -76,9 +76,10 @@ module ivory_cpu
 
   input  logic        hp_sb,          // sequence break requests
   input  logic        lp_sb,
-  input  logic        reset_req,
+  input  logic        reset_req,      // the reset pin: a trap through vector 5101 in any trap mode
   output logic        hp_sb_taken,    // one-cycle pulses
   output logic        lp_sb_taken,
+  output logic        reset_taken,
   input  logic [31:0] usec_clock,
 
   output logic        retire,         // one-cycle pulse at the end of each step

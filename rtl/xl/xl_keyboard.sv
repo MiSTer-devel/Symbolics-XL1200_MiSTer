@@ -54,17 +54,16 @@ module xl_keyboard (
     endcase
   endfunction
 
-  // The Symbolics keyboard sends a key once (repeating is the REPEAT key's
-  // job), so the PC keyboard's typematic repeats are dropped.
-  logic         seen = 1'b0;
-  logic [127:0] down = '0;
+  // Every press and release goes on, the PC keyboard's typematic repeats
+  // among them: the console (xl_console), which keeps the keys that are down,
+  // drops those.
+  logic seen = 1'b0;
   always_ff @(posedge clk) begin
     logic [6:0] k;
     key_strobe <= 1'b0;
     seen <= ps2_key[10];
     k = symbolics_key(ps2_key[8], ps2_key[7:0]);
-    if (ps2_key[10] != seen && k != 7'h7F && down[k] != ps2_key[9]) begin
-      down[k] <= ps2_key[9];
+    if (ps2_key[10] != seen && k != 7'h7F) begin
       key_strobe <= 1'b1;
       key_down <= ps2_key[9];
       key_code <= k;

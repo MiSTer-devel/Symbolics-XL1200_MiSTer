@@ -52,6 +52,10 @@ public:
   std::vector<uint32_t> sync_program;
   uint32_t sync_address = 0;
   uint64_t frame_counter = 0;     // advanced by the machine for retrace emulation
+  // The console's break (h-c-FUNCTION) as the processor's reset request, when
+  // the serial control register lets it through: bit 2 (Genera's
+  // %%MERLIN-SERIAL-CTL-NMI-DISABLE) is 1 while it may, as the FEP leaves it.
+  bool nmi = false;
 
   // Board ID PROM as checked by the FEP: bytes 0,1 = AA 55, 16-21 = Ethernet
   // address, 28 = checksum of the first byte[29] bytes (each rotated left by

@@ -6,7 +6,8 @@
 // the RTL's display output is captured for two frames.
 //   ./obj_dir/Vxl_machine DISK.dd [STEPS] [TYPE-AT TEXT] [SCREEN.pgm]
 // The disk image is copied twice (one copy per machine); TEXT is typed on both
-// consoles from step TYPE-AT ('|' is Return, {w N} waits N million steps).
+// consoles from step TYPE-AT ('|' is Return, {w N} waits N million steps,
+// {h} is h-c-FUNCTION).
 // LOCKSTEP_FROM=N: the model runs alone for the first N steps, then its state
 // is copied into the RTL (transfer.h) and the lockstep starts there.
 // LOCKSTEP_SNAPSHOT=FILE: the model resumes from an xlemu snapshot (-W FILE;
@@ -20,6 +21,8 @@
 // XLCD=DISC.iso: that disc in both machines' CD-ROM drives (SCSI address 2;
 // the drives are there, empty, without it).
 // XLKEEP=FILE: the RTL's disk image is copied to FILE at the end.
+// XLNMI=1: trace the keyboard's break through the RTL (console, I/O board,
+// processor) and the I333 FEP's reset handler.
 #include <algorithm>
 #include <chrono>
 #include <csignal>
@@ -85,6 +88,45 @@ static void tick() {
     keys.pop_front();
   }
   sd.step(top);
+  static const bool xlnmi = getenv("XLNMI") != nullptr;
+  if (xlnmi) {   // the break's path through the RTL
+    static uint32_t last = ~0u;
+    uint32_t now = (uint32_t)M(iob__DOT__console__DOT__brk_armed) | (uint32_t)M(iob__DOT__con_brk) << 1 |
+                   (uint32_t)M(iob__DOT__nmi_wait) << 2 | (uint32_t)M(nmi) << 3 | (uint32_t)M(reset_req) << 4 |
+                   (uint32_t)M(reset_taken) << 5;
+    if (now != last) {
+      printf("[nmi] cycle %llu armed %d brk %d wait %d nmi %d req %d taken %d serial control %02x pc %08llx mode %d\n",
+             (unsigned long long)cycles, now & 1, (now >> 1) & 1, (now >> 2) & 1, (now >> 3) & 1, (now >> 4) & 1,
+             (now >> 5) & 1, (unsigned)M(iob__DOT__reg_4800), (unsigned long long)R(pc), (int)M(trap_mode));
+      last = now;
+      if ((now >> 5) & 1) {   // taken: the console ring as the FEP will read it
+        unsigned a = (unsigned)M(iob__DOT__dma_cur_addr)[0];
+        printf("[nmi] DMA channel 0 address %04x; ring bytes before it:", a);
+        for (int i = 24; i >= 1; i--) {
+          unsigned b = (a - i) & 0x3FF;
+          printf(" %02x", (unsigned)((ddr.flat[BUF_BASE - RAM_BASE + 0x4000 + (b >> 2)] >> (8 * (b & 3))) & 0xFF));
+        }
+        printf("\n");
+      }
+    }
+    // where the FEP goes with it: first few arrivals at each of these (I333)
+    static const struct { uint32_t pc; const char* name; } marks[] = {
+        {0xF800D54C, "LISP-MODE-RESET-TRAP-HANDLER"}, {0xF800D55B, "  deferred: PC noted"}, {0xF8010119, "PROCESS-RESET-TRAP"},
+        {0xF8015419, "INVOKE-ON-FEP-STACK"}, {0xF8010130, "the FEP-side body"}, {0xF8010140, "  last hardware char is a break"},
+        {0xF8010142, "  last hardware char is not a break"}, {0xF8010153, "  LISTEN"}, {0xF8010156, "  READ-CHAR"},
+        {0xF801014C, "  Forcing Lisp to halt"}, {0xF8010162, "  Halting execution of Lisp"},
+        {0xF801016A, "  Waiting for Lisp to stop itself"}, {0xF801016F, "  leaving"}};
+    static int hits[sizeof marks / sizeof marks[0]];
+    static uint64_t lastpc = 0;
+    uint64_t pc = R(pc);
+    if (pc != lastpc) {
+      lastpc = pc;
+      for (size_t i = 0; i < sizeof marks / sizeof marks[0]; i++)
+        if ((uint32_t)(pc >> 1) == marks[i].pc && !(pc & 1) && hits[i]++ < 3)
+          printf("[nmi] cycle %llu at %08x %s (sp %08x fp %08x)\n", (unsigned long long)cycles, marks[i].pc, marks[i].name,
+                 (unsigned)R(sp), (unsigned)R(fp));
+    }
+  }
   top->clk = 0; top->eval();
   ddr.sample(top);
   top->clk = 1; top->eval();
@@ -191,9 +233,18 @@ int main(int argc, char** argv) {
   // while it runs alone)
   auto type_keys = [&](uint64_t n, bool rtl) {
     if (n >= next_key && typed < text.size()) {
-      if (text[typed] == '{') {   // {w N}: wait N million steps
+      if (text[typed] == '{') {   // {w N}: wait N million steps; {h}: h-c-FUNCTION, the break into the FEP
         size_t end = text.find('}', typed);
-        next_key = n + strtoull(text.c_str() + typed + 2, nullptr, 0) * 1000000;
+        if (text[typed + 1] == 'h') {
+          static const std::pair<bool, uint8_t> chord[] = {{true, K_LEFT_HYPER}, {true, K_LEFT_CONTROL},
+              {true, K_FUNCTION}, {false, K_FUNCTION}, {false, K_LEFT_CONTROL}, {false, K_LEFT_HYPER}};
+          for (auto& k : chord) {
+            rbus.iob.console.key(k.second, k.first);
+            if (rtl) keys.push_back(k);
+          }
+          next_key = n + 2000000;
+        } else
+          next_key = n + strtoull(text.c_str() + typed + 2, nullptr, 0) * 1000000;
         typed = end == std::string::npos ? text.size() : end + 1;
       } else {
         char c[2] = {text[typed] == '|' ? '\r' : text[typed], 0};

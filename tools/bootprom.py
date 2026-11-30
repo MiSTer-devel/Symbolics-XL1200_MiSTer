@@ -1,36 +1,76 @@
-"""Stand-in for the XL1200 boot PROM (no dump of the Merlin boot PROM exists).
+"""The core's boot PROM image: a Boot ROM stage and the Device PROM it starts.
 
-It does what the PROM has to before the FEP runs: find a SCSI disk whose
-label names an installed FEP kernel, load the kernel by its load map, note
-where it came from in the boot data area, and enter FEP-STARTUP in FEP mode
-with a frame on the boot stack (see docs/NOTES.md, "How the FEP kernel is
-found on disk").  The boot communication area at the start of the PROM is
-data.  The SCSI sequence is the FEP's own (IFEP v333 driver).
+A real XL1200 boots in two stages (sysdf1.lisp names both): the Boot ROM at
+the processor's reset address copies the Device PROM into memory and starts
+it, and the Device PROM finds a FEP kernel on a disk or a CD and starts
+that.  No dump of either exists in the open, so:
 
-    python3 tools/bootprom.py OUT.mem    one line per PROM word from 0:
-                                         10 hex digits, {cdr, type, data}
+- the Boot ROM stage here is ours: the boot communication area as data,
+  then code that copies the Device PROM's sections to their addresses,
+  notes its version in the boot data area and enters it on the boot stack;
+- the Device PROM is prom/src (after unya's xl1200-emu, MIT, prom/README.md),
+  assembled by prom/ivasm with SBCL into the format Symbolics' own Device
+  PROMs have ("IFEP prom": Genera reads its version in
+  cp/fep-file-commands.lisp).
+
+    python3 tools/bootprom.py OUT.mem [DEVICE-PROM]
+        OUT.mem      one line per PROM word from 0: 10 hex digits, {cdr, type, data}
+        DEVICE-PROM  an assembled Device PROM to use as it is; without it
+                     prom/src is assembled (needs sbcl)
+    python3 tools/bootprom.py --device-prom OUT.bin
+        only assemble prom/src into its "IFEP prom" file
 """
-import os, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, shutil, struct, subprocess, sys, tempfile
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 from ivasm import Asm
 
 PROM_VMA = 0xFFFE0000          # VMA=PMA, physical 0x07FE0000
 ENTRY_VMA = PROM_VMA + 0o100   # %INIT-PC
+DEVICE_WORD = 0o1000           # where the Device PROM's words start in the PROM
+PROM_RAM_WORDS = 4096          # the PROM block RAM in the core
 
 FIX, LOC, PHYS, EVEN_PC = 0o10, 0o31, 0o40, 0o46
 CYC_RAW = 11
 
-IOB_CTL = 0x44015000           # I/O board control (bit 3 holds the WD33C93 in reset)
-WD_WRITE, WD_READ, WD_LATCH = 0x44017800, 0x44017900, 0x44017000
-DMA_WINDOW, DMA_ADDRESS = 0x4401A000, 0x4401B800
-BUFFER = 0x40004000            # buffer memory page 4 (the FEP's choice too)
-MAX_BLOCKS = 12                # 12 x 320 words fit in the 4K-word page
-PROM_RAM_WORDS = 512           # the PROM block RAM in the core
-
 STACK_BASE, STACK_SIZE = 0xF8000100, 0xF00
-SCRATCH = 0xF8007000           # load map copy (FEP heap, not loaded by the kernel)
-FEP_STARTUP = 0xF8041002       # FEP communication area word 2
-BOOT_KERNEL_DPN = 0xF8040940 + 0o56 + 7   # boot data area BOOT-FEP-KERNEL-DPN
+BOOT_DATA = 0xF8040940 + 0o56  # sysdf1 BOOT-DATA-AREA at *BOOT-SPY-BLOCK-ADDRESS*
+BOOT_DEVICE_PROM_VERSION = BOOT_DATA + 8
+BOOT_PROM_VERSION = 1          # ours; a real Boot ROM's number isn't known
+
+PROM_DIR = os.path.join(HERE, '..', 'prom')
+
+
+def assemble_device_prom(out):
+    """prom/src -> an "IFEP prom" file, with prom/ivasm under SBCL."""
+    if not shutil.which(os.environ.get('IVASM_LISP', 'sbcl')):
+        sys.exit("bootprom: assembling prom/src needs sbcl (or IVASM_LISP=ecl|clisp); "
+                 "or pass an assembled Device PROM")
+    r = subprocess.run([os.path.join(PROM_DIR, 'ivasm', 'bin', 'ivasm'), 'asm',
+                        os.path.join(PROM_DIR, 'src', 'boot-prom.lisp'), '-o', out],
+                       capture_output=True, text=True)
+    if r.returncode or not os.path.exists(out):
+        sys.exit("bootprom: prom/ivasm failed:\n" + r.stdout + r.stderr)
+
+
+def read_device_prom(path):
+    """An "IFEP prom" file: (version, [(vma, [(tag, data), ...]), ...], entry vma)."""
+    b = open(path, 'rb').read()
+    if b[:9] != b'IFEP prom':
+        sys.exit(f"bootprom: {path} is not an IFEP prom file")
+    version = struct.unpack_from('<I', b, 9)[0]
+    off, sections = 30, []
+    while True:
+        vma, n = struct.unpack_from('<II', b, off)
+        off += 8
+        if n == 0xFFFFFFFF:
+            return version, sections, vma
+        body = b[off: off + 5 * n]
+        if sum(body) & 0xFFFFFFFF != struct.unpack_from('<I', b, off + 5 * n)[0]:
+            sys.exit(f"bootprom: {path}: checksum of the section at {vma:08x}")
+        sections.append((vma, [(body[5 * i + 4], struct.unpack_from('<I', body, 5 * i)[0])
+                               for i in range(n)]))
+        off += 5 * n + 4
 
 
 def comm_area():
@@ -41,12 +81,12 @@ def comm_area():
     p[2] = (LOC, STACK_BASE)                       # *boot-stack-base*
     p[3] = (FIX, STACK_SIZE)                       # *boot-stack-size*
     p[4] = (FIX, 0)                                # *boot-spy-pc*
-    p[7] = (LOC, 0xF8040940)                       # *boot-spy-block-address*
-    p[0o10] = (FIX, 1)                             # *boot-prom-version*
+    p[7] = (LOC, BOOT_DATA - 0o56)                 # *boot-spy-block-address*
+    p[10] = (FIX, BOOT_PROM_VERSION)               # *boot-prom-version*
     return p
 
 
-def build():
+def build(version, sections, entry):
     a = Asm(ENTRY_VMA)
 
     def push(v):
@@ -55,200 +95,49 @@ def build():
         else:
             a.const((FIX, v & 0xFFFFFFFF))
 
-    def phys(addr):
-        a.const((PHYS, addr))
-
     def loc(addr):
         a.const((LOC, addr))
 
-    def read():                     # address on the stack -> its contents
+    def read():                     # address on the stack -> its contents, cdr code and all
         a.i('%memory-read', CYC_RAW << 6)
 
-    def write_imm(addr, v):         # (memory-write addr v) with a small v
-        phys(addr)
-        a.i('%memory-write', '#', v)
-
-    def wd_write(r, v):
-        write_imm(WD_WRITE + r, v)
-
-    def wd_read(r):                 # pushes the register's byte
-        write_imm(WD_READ + r, 0)
-        phys(WD_LATCH)
-        read()
-
-    def finish(nargs, value=True):  # after a.call(fn) and the arguments; the value to the stack
-        a.i('finish-call-n', ((1 if value else 0) << 8) | (nargs + 1))
-
-    def ldb(size, pos):             # the field instructions take a left rotation, not a position
-        a.i('ldb', 'byte', size, (32 - pos) % 32)
-
-    def wait_interrupt(label):
-        a.label(label)
-        wd_read(0x1F)
-        a.i('logand', '#', 0x80)
-        a.i('zerop', 'POP')
-        a.i('branch-true', label)
-
-    # ------------------------------------------------------------------ main
     # Locals above the reset stack pointer (%INIT-SP): FP|1 ...
-    JUNK, TARGET, HEADER, NENT, I, VMA, LEFT, BLK, NB, J, LIMIT, CNT = range(1, 13)
+    I = 1
     for _ in range(12):
         a.i('push', '#', 0)
 
-    # Main-board memory cache on (Merlin-II cache control 0x0A000004, mode
-    # field <1:0> = 2, enabled): the FEP never sets it, and Genera warns when
-    # it isn't.
-    write_imm(0x0A000004, 2)
+    # The Device PROM's sections, from the PROM to the addresses they run at
+    word = DEVICE_WORD
+    for k, (vma, words) in enumerate(sections):
+        a.i('push', '#', 0); a.i('pop', 'FP', I)
+        a.label(f'copy{k}')
+        a.i('push', 'FP', I); push(len(words)); a.i('equal-number', 'POP')
+        a.i('branch-true', f'copied{k}')
+        loc(vma); a.i('%pointer-plus', 'FP', I)
+        loc(PROM_VMA + word); a.i('%pointer-plus', 'FP', I); read()
+        a.i('%memory-write', 'POP')
+        a.i('increment', 'FP', I)
+        a.i('branch', f'copy{k}')
+        a.label(f'copied{k}')
+        word += len(words)
 
-    # SCSI controller: out of reset, reset command, timeout, source ID, DMA mode
-    for v in (0x8F, 0x86, 0xB7):
-        write_imm(IOB_CTL, v)
-    wd_read(0x1F); a.i('pop', 'FP', JUNK)
-    wd_read(0x17); a.i('pop', 'FP', JUNK)
-    wd_write(0x00, 0x87)
-    wd_write(0x18, 0x00)
-    wait_interrupt('reset_wait')
-    wd_read(0x17); a.i('pop', 'FP', JUNK)
-    wd_write(0x02, 0x40)
-    wd_write(0x16, 0x00)
-    wd_write(0x01, 0x80)
+    # Its version, where Genera's herald looks for it ("saved by Boot ROM")
+    loc(BOOT_DEVICE_PROM_VERSION); push(version); a.i('%memory-write', 'POP')
 
-    # The first target whose label has a kernel (label word 42: its header's DPN)
-    a.label('try_target')
-    a.call('scsi_read')
-    a.i('push', 'FP', TARGET); a.i('push', '#', 0); a.i('push', '#', 1)
-    finish(3)
-    a.i('equal-number', '#', 0x16)
-    a.i('branch-false', 'next_target')
-    phys(BUFFER + 5 * (42 >> 2) + 1 + (42 & 3)); read()
-    a.i('pop', 'FP', HEADER)
-    a.i('push', 'FP', HEADER)
-    a.i('zerop', 'POP')
-    a.i('branch-false', 'found')
-    a.label('next_target')
-    a.i('increment', 'FP', TARGET)
-    a.i('push', 'FP', TARGET)
-    a.i('equal-number', '#', 7)
-    a.i('branch-false', 'try_target')
-    a.i('%halt')                    # no disk with a kernel
-
-    # The kernel's first data block holds the load map
-    a.label('found')
-    a.call('scsi_read')
-    a.i('push', 'FP', TARGET)
-    a.i('push', 'FP', HEADER); a.i('add', '#', 1)
-    a.i('push', '#', 1)
-    finish(3)
-    a.i('equal-number', '#', 0x16)
-    a.i('branch-false', 'fail')
-    phys(BUFFER + 1); read()        # word 0: magic
-    push(0x00410040)
-    a.i('equal-number', 'POP')
-    a.i('branch-false', 'fail')
-    phys(BUFFER + 2); read()        # word 1: entries
-    a.i('pop', 'FP', NENT)
-    a.i('push', 'FP', NENT); a.i('push', 'FP', NENT); a.i('add', 'POP')
-    a.i('add', 'FP', NENT); a.i('pop', 'FP', LIMIT)   # 3 words an entry
-
-    # Copy the entries (from word 8) out of the buffer before it is reused
-    a.i('push', '#', 0); a.i('pop', 'FP', I)
-    a.label('copy_map')
-    a.i('push', 'FP', I); a.i('equal-number', 'FP', LIMIT)
-    a.i('branch-true', 'map_copied')
-    a.call('fep_store')
-    a.i('push', 'FP', I); a.i('add', '#', 8)
-    loc(SCRATCH); a.i('%pointer-plus', 'FP', I)
-    finish(2, value=False)
-    a.i('increment', 'FP', I)
-    a.i('branch', 'copy_map')
-    a.label('map_copied')
-
-    # Each entry: (vma, length | flags, block or immediate word)
-    a.i('push', '#', 0); a.i('pop', 'FP', I)
-    a.label('entry')
-    a.i('push', 'FP', I); a.i('equal-number', 'FP', LIMIT)
-    a.i('branch-true', 'loaded')
-    loc(SCRATCH); a.i('%pointer-plus', 'FP', I); read()
-    a.i('%set-tag', '#', LOC); a.i('pop', 'FP', VMA)
-    loc(SCRATCH + 1); a.i('%pointer-plus', 'FP', I); read()
-    a.i('%set-tag', '#', FIX); a.i('pop', 'FP', LEFT)
-    loc(SCRATCH + 2); a.i('%pointer-plus', 'FP', I); read()
-    a.i('pop', 'FP', BLK)
-    a.i('push', 'FP', LEFT); ldb(1, 24)
-    a.i('zerop', 'POP')
-    a.i('branch-true', 'segment')
-    a.i('push', 'FP', VMA)                               # an immediate word, cdr code and all
-    loc(SCRATCH + 2); a.i('%pointer-plus', 'FP', I); read()
-    a.i('%memory-write', 'POP')
-    a.i('branch', 'next_entry')
-
-    a.label('segment')
-    a.i('push', 'FP', LEFT); ldb(24, 0); a.i('pop', 'FP', LEFT)
-    a.i('push', 'FP', BLK); a.i('%set-tag', '#', FIX); a.i('pop', 'FP', BLK)
-    a.label('chunk')
-    a.i('push', 'FP', LEFT); a.i('zerop', 'POP')
-    a.i('branch-true', 'next_entry')
-    a.i('push', 'FP', LEFT); a.i('add', '#', 255); a.i('lsh', '#', -8 & 0xFF)
-    a.i('pop', 'FP', NB)
-    a.i('push', 'FP', NB); a.i('greaterp', '#', MAX_BLOCKS)
-    a.i('branch-false', 'nb_ok')
-    a.i('push', '#', MAX_BLOCKS); a.i('pop', 'FP', NB)
-    a.label('nb_ok')
-    a.call('scsi_read')
-    a.i('push', 'FP', TARGET)
-    a.i('push', 'FP', HEADER); a.i('add', '#', 1); a.i('add', 'FP', BLK)
-    a.i('push', 'FP', NB)
-    finish(3)
-    a.i('equal-number', '#', 0x16)
-    a.i('branch-false', 'fail')
-    a.i('push', 'FP', NB); a.i('lsh', '#', 8); a.i('pop', 'FP', CNT)
-    a.i('push', 'FP', CNT); a.i('greaterp', 'FP', LEFT)
-    a.i('branch-false', 'cnt_ok')
-    a.i('push', 'FP', LEFT); a.i('pop', 'FP', CNT)
-    a.label('cnt_ok')
-    a.i('push', '#', 0); a.i('pop', 'FP', J)
-    a.label('word')
-    a.i('push', 'FP', J); a.i('equal-number', 'FP', CNT)
-    a.i('branch-true', 'chunk_done')
-    a.call('fep_store')
-    a.i('push', 'FP', J)
-    a.i('push', 'FP', VMA); a.i('%pointer-plus', 'FP', J)
-    finish(2, value=False)
-    a.i('increment', 'FP', J)
-    a.i('branch', 'word')
-    a.label('chunk_done')
-    a.i('push', 'FP', VMA); a.i('%pointer-plus', 'FP', CNT); a.i('pop', 'FP', VMA)
-    a.i('push', 'FP', BLK); a.i('add', 'FP', NB); a.i('pop', 'FP', BLK)
-    a.i('push', 'FP', LEFT); a.i('sub', 'FP', CNT); a.i('pop', 'FP', LEFT)
-    a.i('branch', 'chunk')
-
-    a.label('next_entry')
-    a.i('push', 'FP', I); a.i('add', '#', 3); a.i('pop', 'FP', I)
-    a.i('branch', 'entry')
-
-    a.label('fail')
-    a.i('%halt')
-
-    # Where the kernel came from: FEP unit (SCSI target + 7) in bits 31:27, header DPN
-    a.label('loaded')
-    loc(BOOT_KERNEL_DPN)
-    a.i('push', 'FP', TARGET); a.i('add', '#', 7); a.i('lsh', '#', 27)
-    a.i('logior', 'FP', HEADER)
-    a.i('%memory-write', 'POP')
-
-    # FEP-STARTUP's frame on the boot stack, as if called from the PROM entry.
-    # The stack cache shadows the frame before it is written (spec: after
-    # loading a stack, the lower bound is FP; the FEP compares the bound with
-    # *boot-stack-base* to tell whether it is running on its own stack), with
-    # the overflow limit where Genera puts it, a maximum frame above the bound.
+    # The Device PROM's first frame on the boot stack, entered as if called
+    # from here.  The stack cache shadows the frame before it is written
+    # (spec: after loading a stack, the lower bound is FP; the FEP compares
+    # the bound with *boot-stack-base* to tell whether it is running on its
+    # own stack), with the overflow limit where Genera puts it, a maximum
+    # frame above the bound.
     loc(STACK_BASE + 1); a.i('%write-internal-register', 5)         # stack cache lower bound
     loc(STACK_BASE + 1 + 112); a.i('%write-internal-register', 0o34) # stack cache overflow limit
     loc(STACK_BASE + 1); a.const((EVEN_PC, ENTRY_VMA)); a.i('%set-tag', '#', 0xC0 | EVEN_PC)
     a.i('%memory-write', 'POP')
     loc(STACK_BASE + 2); a.i('%read-internal-register', 0o14); a.i('%set-tag', '#', 0xC0 | FIX)
     a.i('%memory-write', 'POP')
-    loc(STACK_BASE + 3)             # the startup PC, where LP|0 will be
-    loc(FEP_STARTUP); read(); a.i('%set-tag', '#', EVEN_PC)
+    loc(STACK_BASE + 3)             # the Device PROM's entry, where LP|0 will be
+    a.const((EVEN_PC, entry))
     a.i('%memory-write', 'POP')
     loc(STACK_BASE + STACK_SIZE - 0x100); a.i('%write-internal-register', 0o1004)
     loc(STACK_BASE + STACK_SIZE); a.i('%write-internal-register', 0o1005)
@@ -258,86 +147,53 @@ def build():
     loc(STACK_BASE + 3); a.i('%write-internal-register', 2)    # LP
     loc(STACK_BASE + 2); a.i('%write-internal-register', 3)    # SP
     a.i('%jump', 'LP', 0)
-
-    # ------------------------------------------------- (scsi-read target lba nblocks)
-    # READ(10) into the buffer at BUFFER; returns the WD33C93 status (#x16 = done)
-    a.label('scsi_read')
-    a.entry(3)
-    TGT, LBA, N, BYTES = 2, 3, 4, 5
-    write_imm(IOB_CTL, 0xB7)
-    write_imm(DMA_WINDOW, ((((BUFFER >> 12) & 7) + 1) << 3) | ((BUFFER >> 12) & 7))
-    write_imm(DMA_ADDRESS, 0)
-    write_imm(IOB_CTL, 0x37)
-    phys(WD_WRITE + 0x15); a.i('push', 'FP', TGT); a.i('%memory-write', 'POP')
-    wd_write(0x0F, 0)
-    a.i('push', 'FP', N); a.i('lsh', '#', 10)
-    a.i('push', 'FP', N); a.i('lsh', '#', 8); a.i('add', 'POP')   # FP|5: bytes
-    for r, pos in ((0x12, 16), (0x13, 8), (0x14, 0)):
-        phys(WD_WRITE + r); a.i('push', 'FP', BYTES); ldb(8, pos)
-        a.i('%memory-write', 'POP')
-    wd_write(0x03, 0x28)                       # READ(10)
-    wd_write(0x04, 0)
-    for r, pos in ((0x05, 24), (0x06, 16), (0x07, 8), (0x08, 0)):
-        phys(WD_WRITE + r); a.i('push', 'FP', LBA); ldb(8, pos)
-        a.i('%memory-write', 'POP')
-    wd_write(0x09, 0)
-    wd_write(0x0A, 0)
-    phys(WD_WRITE + 0x0B); a.i('push', 'FP', N); a.i('%memory-write', 'POP')
-    wd_write(0x0C, 0)
-    wd_write(0x18, 0x08)                       # select and transfer
-    wait_interrupt('xfer_wait')
-    wd_read(0x17)
-    a.i('push', 'SP', 0); a.i('equal-number', '#', 0x16)
-    a.i('branch-false', 'xfer_done')
-    wait_interrupt('disconnect_wait')          # then the target disconnects
-    wd_read(0x17); a.i('pop', 'FP', BYTES)
-    a.label('xfer_done')
-    a.i('return-single', 0o1000)
-
-    # ------------------------------------------------- (fep-store j address)
-    # Store word j of the blocks in the buffer: groups of 20 bytes, 4 tag bytes
-    # then 4 data words, so its data is at 5*(j>>2) + 1 + (j&3) and its tag
-    # byte in word 5*(j>>2), byte (j&3).  The word goes to memory from here
-    # rather than as the value: a returned value loses its cdr code.
-    a.label('fep_store')
-    a.entry(2)
-    JJ, ADDR, OFF, SHIFT = 2, 3, 4, 5
-    a.i('push', 'FP', JJ); a.i('lsh', '#', -2 & 0xFF)
-    a.i('push', 'SP', 0); a.i('lsh', '#', 2); a.i('add', 'POP')        # FP|4: 5*(j>>2)
-    a.i('push', 'FP', JJ); a.i('logand', '#', 3); a.i('lsh', '#', 3)
-    a.i('unary-minus', 'POP')                                           # FP|5: -8*(j&3)
-    a.i('push', 'FP', ADDR)
-    phys(BUFFER + 1); a.i('%pointer-plus', 'FP', OFF)
-    a.i('push', 'FP', JJ); a.i('logand', '#', 3)
-    a.i('%pointer-plus', 'POP'); read()                                 # the data
-    phys(BUFFER); a.i('%pointer-plus', 'FP', OFF); read()
-    a.i('lsh', 'FP', SHIFT); a.i('logand', '#', 0xFF)                   # the tag
-    a.i('%set-tag', 'POP')
-    a.i('%memory-write', 'POP')
-    a.i('return-single', '#', 0)
-
     return a
 
 
-def image():
-    a = build()
+def image(device=None):
+    if device is None:
+        with tempfile.TemporaryDirectory() as d:
+            device = os.path.join(d, 'device-prom.bin')
+            assemble_device_prom(device)
+            version, sections, entry = read_device_prom(device)
+    else:
+        version, sections, entry = read_device_prom(device)
+    a = build(version, sections, entry)
     code = a.assemble()
-    words = {i: w for i, w in comm_area().items()}
+    words = dict(comm_area())
     for vma, w in code.items():
         words[vma - PROM_VMA] = w
-    return words, a
+    if max(words) >= DEVICE_WORD:
+        sys.exit("bootprom: the Boot ROM stage runs into the Device PROM's words")
+    at = DEVICE_WORD
+    for _, ws in sections:
+        for w in ws:
+            words[at] = w
+            at += 1
+    if at > PROM_RAM_WORDS:
+        sys.exit(f"bootprom: {at} words don't fit the core's {PROM_RAM_WORDS}-word PROM")
+    return words, (version, sections, entry)
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else 'boot_prom.mem'
-    words, _ = image()
+    args = sys.argv[1:]
+    if args[:1] == ['--device-prom']:
+        assemble_device_prom(args[1])
+        version, sections, entry = read_device_prom(args[1])
+        print(f"{args[1]}: Device PROM version {version}, entry {entry:08x}, "
+              + ", ".join(f"{len(ws)} words at {vma:08x}" for vma, ws in sections))
+        return
+    out = args[0] if args else 'boot_prom.mem'
+    words, (version, sections, entry) = image(args[1] if len(args) > 1 else None)
     # Padded with fixnum 0 to the size of the core's PROM block RAM (rtl/xl).
-    n = max(max(words) + 1, PROM_RAM_WORDS)
     with open(out, 'w') as f:
-        for i in range(n):
+        for i in range(PROM_RAM_WORDS):
             tag, data = words.get(i, (FIX, 0))
             f.write(f"{tag:02x}{data:08x}\n")
-    print(f"{out}: {n} words, code {min(k for k in words if k >= 0o100):o}-{max(words):o} (octal)")
+    stage = max(k for k in words if k < DEVICE_WORD)
+    used = DEVICE_WORD + sum(len(ws) for _, ws in sections)
+    print(f"{out}: {PROM_RAM_WORDS} words; Boot ROM stage {0o100:o}-{stage:o} (octal), "
+          f"Device PROM version {version} at {DEVICE_WORD:o}-{used - 1:o}, entry {entry:08x}")
 
 
 if __name__ == '__main__':

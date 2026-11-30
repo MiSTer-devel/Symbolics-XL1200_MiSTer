@@ -32,6 +32,7 @@ module ivory_core
   input  logic        reset_req,
   output logic        hp_sb_taken,
   output logic        lp_sb_taken,
+  output logic        reset_taken,
   input  logic [31:0] usec_clock,
 
   output logic        retire,
@@ -70,7 +71,7 @@ module ivory_core
     .pht_base_o(pht_base), .pht_mask_o(pht_mask),
     .map_flush, .map_load, .map_inval, .map_vpn, .map_data, .map_reload,
     .cop_req, .cop_we, .cop_wait, .cop_reg, .cop_wdata, .cop_ack, .cop_rdata, .cop_err,
-    .hp_sb, .lp_sb, .reset_req, .hp_sb_taken, .lp_sb_taken, .usec_clock,
+    .hp_sb, .lp_sb, .reset_req, .hp_sb_taken, .lp_sb_taken, .reset_taken, .usec_clock,
     .retire, .retire_counted, .halted,
     .trap_mode, .eos(), .zos(), .insn_count, .halt_reason, .dbg_pc
   );

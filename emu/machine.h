@@ -24,7 +24,10 @@ public:
   uint32_t microsecond_clock() override;
   bool high_priority_sb() override { return hp_sb; }
   bool low_priority_sb() override { return lp_sb; }
-  bool reset_request() override { return false; }
+  // The reset pin (spec 5.7: an exception through vector 5101, "used to return
+  // the processor to the FEP", not inhibited by the trap mode): the I/O
+  // board's serial NMI, taken once.
+  bool reset_request() override { bool r = iob.nmi; iob.nmi = false; return r; }
 
   // Main memory: 4 MW on the main board at physical 0 and a 4 MW board in
   // each of the three expansion slots the FEP probes, at 0x10000000,

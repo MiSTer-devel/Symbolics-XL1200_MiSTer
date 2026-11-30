@@ -20,6 +20,11 @@ public:
 
   void from_cpu(uint8_t b);              // a byte the CPU sent to the console
   bool to_cpu_pending() const { return !out.empty(); }
+  // h-c-FUNCTION, the keyboard's way into the FEP (Site Operations): set when
+  // Function goes down with a Hyper and a Control key held.  The I/O board
+  // raises the processor's reset trap for it once the key's bytes have gone
+  // out, so the FEP finds the keys in its input (docs/NOTES.md).
+  bool break_pending = false;
   uint8_t to_cpu_next() { uint8_t b = out.front(); out.pop_front(); return b; }
 
   void key(uint8_t code, bool down);     // Symbolics key number (keyboard.h)

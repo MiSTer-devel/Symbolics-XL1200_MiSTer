@@ -20,8 +20,9 @@ lint-prepare:
 # The emulator and its CPU tests, the FPA (the model against the host's IEEE
 # arithmetic, the RTL's arithmetic against the model, the RTL on its bus with
 # its timing), the 82586 with its mailbox wire, the calendar clock against
-# the host's gmtime and the SCSI chip with its disks and CD-ROM drive on
-# generated images.
+# the host's gmtime, the SCSI chip with its disks and CD-ROM drive on
+# generated images, and the console's bytes for keys, mouse and commands
+# against the model's.
 test: lint
 	$(MAKE) -C emu
 	python3 tools/cputest.py
@@ -33,5 +34,7 @@ test: lint
 	cd sim/nvram && ./obj_dir/Vxl_nvram
 	$(MAKE) -C sim/scsi VERILATOR=$(VERILATOR)
 	cd sim/scsi && ./obj_dir/Vxl_scsi
+	$(MAKE) -C sim/console VERILATOR=$(VERILATOR)
+	cd sim/console && ./obj_dir/Vxl_console
 
 .PHONY: lint lint-prepare test

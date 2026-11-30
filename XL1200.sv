@@ -132,14 +132,14 @@ reg  [7:0] por = 0;
 wire       power_on = ~&por;
 always @(posedge clk_sys) if (power_on) por <= por + 1'd1;
 
-// Mounting a disk while the boot PROM has halted for want of one starts the
-// machine again, as pressing reset after connecting the disk would. (A disc
-// in the CD-ROM drive, image 2, is not a disk to boot from.)
+// Mounting a disk, or a disc in the CD-ROM drive, while the boot PROM has
+// halted for want of something to boot from starts the machine again, as
+// pressing reset after connecting it would.
 wire halted;
 reg  reset;
 reg  mount_reset;
 always @(posedge clk_sys) begin
-	mount_reset <= |img_mounted[1:0] && halted;
+	mount_reset <= |img_mounted && halted;
 	reset <= RESET | status[0] | buttons[1] | power_on | mount_reset;
 end
 reg ddr_reset;   // RESET alone, for the DDR3 port (xl_machine)

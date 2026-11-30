@@ -33,6 +33,12 @@ void Console::key(uint8_t code, bool down) {
     if (it == keys_down.end()) keys_down.push_back(code);
     out.push_back(0xC0);
     out.push_back(code);
+    auto held = [this](uint8_t a, uint8_t b) {
+      return std::find(keys_down.begin(), keys_down.end(), a) != keys_down.end() ||
+             std::find(keys_down.begin(), keys_down.end(), b) != keys_down.end();
+    };
+    if (code == K_FUNCTION && held(K_LEFT_HYPER, K_RIGHT_HYPER) && held(K_LEFT_CONTROL, K_RIGHT_CONTROL))
+      break_pending = true;
   } else {
     if (it != keys_down.end()) keys_down.erase(it);
     if (keys_down.empty()) {

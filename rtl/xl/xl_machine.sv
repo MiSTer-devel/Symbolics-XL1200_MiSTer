@@ -91,13 +91,14 @@ module xl_machine #(
   logic        mem_ready /*verilator public_flat_rd*/, mem_busy;
   logic        retire_counted;
   logic        hp_sb, lp_sb;
+  logic        nmi, reset_req, reset_taken;
 
   ivory_core core (
     .clk, .reset, .run(mem_ready && vme_ready), .hold(LOCKSTEP && retire),
     .bus_req(mem_req), .bus_we(mem_we), .bus_addr(mem_addr), .bus_wdata(mem_wdata),
     .bus_ack(mem_ack), .bus_rdata(mem_rdata), .bus_buserr(mem_buserr), .bus_busy(mem_busy),
     .cop_req, .cop_we, .cop_wait, .cop_reg, .cop_wdata, .cop_ack, .cop_rdata, .cop_err(1'b0),
-    .hp_sb, .lp_sb, .reset_req(1'b0), .hp_sb_taken(), .lp_sb_taken(),
+    .hp_sb, .lp_sb, .reset_req, .hp_sb_taken(), .lp_sb_taken(), .reset_taken,
     .usec_clock(usec_now),
     .retire, .retire_counted, .halted,
     .trap_mode(trap_mode), .insn_count, .halt_reason, .dbg_pc(cpu_pc)
@@ -273,15 +274,15 @@ module xl_machine #(
     .avl_writedata(m1_din), .avl_byteenable(m1_be), .avl_burstcount(m1_burstcnt),
     .avl_readdata(ddr_dout), .avl_readdatavalid(m1_dout_ready)
   );
-  // boot PROM: the stand-in (tools/bootprom.py) in its first 512 words; the
-  // rest reads as fixnum 0
-  word_t prom [512];
+  // boot PROM: the Boot ROM stage and the Device PROM it copies into memory
+  // (tools/bootprom.py) in its first 4096 words; the rest reads as fixnum 0
+  word_t prom [4096];
   word_t prom_q;
   logic  prom_hi;
   initial $readmemh(PROM_FILE, prom);
   always_ff @(posedge clk) begin
-    prom_q <= prom[pa[8:0]];
-    prom_hi <= pa[15:9] != 7'd0;
+    prom_q <= prom[pa[11:0]];
+    prom_hi <= pa[15:12] != 4'd0;
   end
 
   // NVRAM and clock
@@ -320,6 +321,13 @@ module xl_machine #(
   wire  [31:0] int_on = int_pending & int_mask;
   assign hp_sb = (int_on & ~32'd2) != 32'd0;
   assign lp_sb = int_on[1];
+  // The I/O board's serial NMI on the processor's reset pin (spec 5.7: an
+  // exception through vector 5101 that returns the processor to the FEP,
+  // whatever the trap mode), held until the processor takes it
+  always_ff @(posedge clk) begin
+    if (reset || reset_taken) reset_req <= 1'b0;
+    else if (nmi) reset_req <= 1'b1;
+  end
   // The VMEbus interface, with the color board on the bus (its memory in
   // DDR3 behind the port's third master)
   logic        vme_ack, vme_buserr, vme_ready;
@@ -344,7 +352,7 @@ module xl_machine #(
   xl_iob #(.NT(NT), .LOCKSTEP(LOCKSTEP)) iob (
     .clk, .reset, .tick(dev_tick), .ticks(ticks[31:0]),
     .cpu_req(req && sel_iob), .cpu_we(mem_we), .cpu_addr(pa[27:0]), .cpu_wdata(mem_wdata[31:0]),
-    .cpu_ack(iob_ack), .cpu_rdata(iob_rdata), .dma_busy(iob_dma_busy), .scsi_irq, .ether_irq,
+    .cpu_ack(iob_ack), .cpu_rdata(iob_rdata), .dma_busy(iob_dma_busy), .scsi_irq, .ether_irq, .nmi,
     .buf_req, .buf_we, .buf_addr, .buf_be, .buf_wdata, .buf_ack, .buf_rdata,
     .tx_push, .tx_stp, .tx_be, .tx_d, .tx_enp, .tx_len, .tx_crcgen, .tx_clr, .tx_busy,
     .rx_pop, .rx_clr, .rx_d, .rx_deof, .rx_fifordy, .rx_len, .rx_lpbk, .rx_prom, .rx_padr, .rx_ladrf,

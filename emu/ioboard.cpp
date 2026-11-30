@@ -1,4 +1,5 @@
 #include "ioboard.h"
+#include <cstdlib>
 #include <cstring>
 
 void IoBoard::set_ethernet_address(const uint8_t mac[6]) {
@@ -68,6 +69,11 @@ void IoBoard::write(uint32_t pa, W w) {
   if (off >= 0x08000000u && off < 0x08000000u + VIDEO_WORDS) { video[off - 0x08000000u] = v; return; }
   if (off >= 0x04017000u && off < 0x04018000u) {
     uint32_t port = off & 0xF00, r = off & 0xFF;
+    // XLEMU_IO8: every access to the 8-bit devices, to read a driver's sequence off the log
+    static const bool io8 = getenv("XLEMU_IO8") != nullptr;
+    if (io8) fprintf(logf, "[io8] %s %02x <- %02x\n", port == 0x000 ? "duscc write" : port == 0x100 ? "duscc read " :
+                     port == 0x200 ? "dmac write " : port == 0x300 ? "dmac read  " : port == 0x800 ? "wd write   " :
+                     port == 0x900 ? "wd read    " : "?", r, v & 0xFF);
     switch (port) {
     case 0x000: duscc_write(r, (uint8_t)v); break;
     case 0x100: polled_latch = duscc_read(r); break;
@@ -185,6 +191,13 @@ void IoBoard::dma_to_memory(int ch, uint8_t b) {
 }
 
 void IoBoard::tick(uint64_t cycles) {
+  // The console's break, the tick after its last byte went into buffer
+  // memory (as the RTL, which raises it once the byte is stored).
+  if (console.break_pending && !console.to_cpu_pending()) {
+    console.break_pending = false;
+    auto sc = regs.find(0x04014800u);
+    if (sc != regs.end() && (sc->second & 0x04)) nmi = true;
+  }
   // The console link runs at about 75 kbit/s: one byte every ~150 us.
   if (cycles >= next_console_byte && console.to_cpu_pending() && !dma[0].masked) {
     uint8_t b = console.to_cpu_next();

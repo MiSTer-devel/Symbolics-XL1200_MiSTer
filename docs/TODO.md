@@ -2,7 +2,19 @@
 
 In the order they'll be done. Bugs come first whenever they turn up.
 
-1. A compatibility pass, in progress ([NOTES.md](NOTES.md#compatibility)
+1. The two-stage boot PROM and h-c-FUNCTION on the MiSTer
+   ([NOTES.md](NOTES.md#the-boot-prom-in-two-stages-nov-30-2026)): they are
+   checked in the model and in the RTL simulations, not yet on the board.
+   There: the countdown and `FEP Command:` from the disk, `Hello` and `Boot`;
+   a key in the countdown and the menu; a blank scratch disk with the Genera
+   CD in the drive to the breath-of-life FEP; Menu, Control and F3 with
+   Genera running, then `Continue`. Then the release (the README's steps and
+   troubleshooting follow the new PROM's messages).
+   After that: h-c-FUNCTION with the processor halted. The chip answers
+   its reset pin when halted (spec 5.5), so on the machine the keys bring
+   the FEP back after a crash; the core's processor stays halted
+   ([NOTES.md](NOTES.md#h-c-function-nov-30-2026)).
+2. A compatibility pass, in progress ([NOTES.md](NOTES.md#compatibility)
    has what passed: Zmacs, Document Examiner, Inspector, Debugger, Peek, a
    full GC, Save World and booting the saved world, the MacIvory animation
    world's programs, ephemeral GC flips, the number types through the FPA,
@@ -14,8 +26,11 @@ In the order they'll be done. Bugs come first whenever they turn up.
    disc changed
    through the OSD while Genera runs (the new disc's UNIT ATTENTION is
    checked in `sim/scsi` only), and a whole install from the 8.3 CD as its
-   guide has it: FEP-Tape's `Read Image File` of `BASIC_WORLD.TAPE` with
-   the kernel, flods and world onto a disk, and a boot from that world.
+   guide has it, on a blank disk: the Device PROM starts the CD's
+   breath-of-life kernel (in the model: `Type "Disk Restore" to initialize
+   your disk.`), then `Disk Restore`, FEP-Tape's `Read Image File` of
+   `BASIC_WORLD.TAPE` with the kernel, flods and world onto the disk, and a
+   boot from that world.
    Anything that breaks is reproduced in the free-running simulation or the
    model.
    Found and fixed in the tree (Nov 2 2026, docs/NOTES.md): `Load System
@@ -60,13 +75,13 @@ In the order they'll be done. Bugs come first whenever they turn up.
      and loads the tests, the RTL runs them.
    - Gabriel and fib as speed regressions: cycle counts in Verilator, times
      on the MiSTer.
-2. Network, what's left after the wired port: the bridge into MiSTer's main
+3. Network, what's left after the wired port: the bridge into MiSTer's main
    program upstream (a pull request); an Ethernet address per core. The
    address, the gateway and WiFi are the user's to set, as the README's
    Network section has them
    ([NOTES.md](NOTES.md#setting-the-address-nov-10-2026)); no DHCP client
    and no tool that rewrites the image.
-3. The RS-232 port: DUSCC channel B (Genera's serial unit 1, AM9517
+4. The RS-232 port: DUSCC channel B (Genera's serial unit 1, AM9517
    channels 2 and 3, interrupt bits 16 and 17) on MiSTer's UART, so
    Genera's serial streams work; today output on it never completes and a
    `close` waits forever ([NOTES.md](NOTES.md#the-io-chips-against-their-manuals-nov-4-2026)).
@@ -74,7 +89,7 @@ In the order they'll be done. Bugs come first whenever they turn up.
    the ready bits driving the two DMA channels, end of count and status
    interrupts, the modem lines, the chip's reset values and its
    write-1-to-clear status registers (about 400-700 ALMs, estimated).
-4. Speed, only if the machine is really behind: measured after each step
+5. Speed, only if the machine is really behind: measured after each step
    (`PROFILE=1` on `sim/system` counts cycles by state) and against the
    published times. Standing (Oct 2026, build 30 at 50 MHz): `(fib 30)`
    2.80 s against the XL1201's 4.1 s; Gabriel 6.56x the 3600 overall, the
@@ -97,8 +112,11 @@ In the order they'll be done. Bugs come first whenever they turn up.
 
 ## Documentation still wanted
 
-- The Merlin-II boot PROMs (a dump; the CY7C291 PROMs' data sheet is in the
-  addendum), schematics or PAL equations (the FPA interface PALs MII-FP0-WR,
+- The Merlin-II boot PROMs: a dump of the Boot ROM (the CY7C291 PROMs' data
+  sheet is in the addendum) and of the Device PROM (EPROMs 115988 and 115989,
+  version 330); the core's are ours and an open one
+  ([NOTES.md](NOTES.md#the-boot-prom-in-two-stages-nov-30-2026)).
+  Schematics or PAL equations (the FPA interface PALs MII-FP0-WR,
   MII-FP0-RD, MII-FP1, MII-FPA-MISC; the memory and cache controller, built
   around IDT6178S tag RAMs), a field service or hardware manual.
 - The 1990 XL1200 performance white paper Symbolics offered at launch;

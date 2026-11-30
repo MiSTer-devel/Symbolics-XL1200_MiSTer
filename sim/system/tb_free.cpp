@@ -13,8 +13,9 @@
 // before a, so the second reset can catch the machine busy).
 // XLCD=DISC.iso: that disc in the CD-ROM drive (SCSI address 2).
 // TEXT is typed from AT-SECONDS of simulated time ('|' is Return, a key
-// every 50 ms, 3 s after a Return, '~' waits 10 s); the screen (the 1152 x
-// 880 raster from video memory) is saved every simulated second and at the end.
+// every 50 ms, 3 s after a Return, '~' waits 10 s, '^' is h-c-FUNCTION and
+// 3 s); the screen (the 1152 x 880 raster from video memory) is saved every
+// simulated second and at the end.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -369,7 +370,12 @@ int main(int argc, char** argv) {
       uint8_t k;
       bool shift;
       if (c == '~') next_key = cycles + 10 * (uint64_t)CLK_HZ;
-      else {
+      else if (c == '^') {   // h-c-FUNCTION, the break into the FEP
+        for (auto& kd : {std::pair<bool, uint8_t>{true, K_LEFT_HYPER}, {true, K_LEFT_CONTROL}, {true, K_FUNCTION},
+                         {false, K_FUNCTION}, {false, K_LEFT_CONTROL}, {false, K_LEFT_HYPER}})
+          keys.push_back(kd);
+        next_key = cycles + 3 * (uint64_t)CLK_HZ;
+      } else {
         if (ascii_to_key(c, k, shift)) {
           if (shift) keys.emplace_back(true, K_LEFT_SHIFT);
           keys.emplace_back(true, k);

@@ -20,8 +20,8 @@ booting the FEP (v333) from the machine's own FEPFS disks, then Genera.
    worlds, not part of the core).
 
 Agreed departures from a real XL1200 (forced by missing material):
-- No dump of the Merlin boot PROM exists: a stand-in written in Ivory code
-  does its job (find the FEP kernel through the disk label, load it, start it).
+- No dump of the Merlin boot PROMs is in the open: the Boot ROM stage is
+  ours and the Device PROM an open one ([the boot PROM](#the-boot-prom-in-two-stages-nov-30-2026)).
 - The Symbolics logic around the WTL3164 FPA is undocumented: its interface
   comes from how Genera drives it, the arithmetic from the 3164's manual
   ([FPA](#fpa-weitek-wtl3164)).
@@ -87,26 +87,147 @@ the FEP disk as on a real machine.
   emb-comm-area, system-type, stack-base, stack-size, spy-pc, …, spy-block,
   …, prom-version. Words 0o40..0o43 / 0o60..0o63 hold the serial number one
   byte per word (`si:machine-model`).
-- The boot PROM normally loads the FEP kernel (`I333-kernel.fep`) from the
-  FEPFS disk and calls FEP-STARTUP (FEP comm area word 2, 0xF8041002).
-  No dump of the Merlin boot PROM has been found, so `tools/bootprom.py`
-  writes a stand-in (`rtl/xl/boot_prom.mem`, Ivory code assembled with
-  `tools/ivasm.py`): the boot communication area as data, then code that
-  turns the main board's memory cache on (0x0A000004 mode 2: the FEP never
-  does, and Genera warns "On-board memory cache is defective or disabled"
-  without it), resets the WD33C93 the way the FEP does, finds the first SCSI
-  target whose label names a kernel, loads the kernel by its load map (12
-  blocks a READ(10) through buffer page 4), records BOOT-FEP-KERNEL-DPN,
-  builds FEP-STARTUP's frame on the boot stack, sets the stack cache lower
-  bound to its FP and jumps to it. `xlemu` boots through it from
-  reset (about 1.8M instructions); `-k` still loads a kernel file directly.
-  Two Ivory details it ran into: the field instructions (`ldb`, `dpb`) take a
-  left rotation, not a bit position; and a value returned from a function
-  loses its cdr code, so kernel words are stored where they are built.
+- The boot PROM is two stages, as on the machine: a Boot ROM at the reset
+  address that copies the Device PROM into memory, and the Device PROM, which
+  loads the FEP kernel (`I333-kernel.fep`) from a disk or a CD and calls
+  FEP-STARTUP (FEP comm area word 2, 0xF8041002):
+  [the boot PROM in two stages](#the-boot-prom-in-two-stages-nov-30-2026).
+  `xlemu` boots through both from reset; `-k` still loads a kernel file
+  directly.
 - FEP comm area at VMA 0xF8041000; system comm area 0xF8041100; trap vector
   0xF8040000; NIL 0xF8041200, T 0xF8041208.
 - System types (sysdef): XL400 = #o1004, XL1200 = #o1011, MacIvory-3 = #o1014,
   NXP1000 = #o1015. Merlin-II = XL1200/UX1200S/UX1200G.
+
+### The boot PROM in two stages (Nov 30 2026)
+
+`sysdf1.lisp` names two PROMs: the Boot ROM, which owns the boot
+communication area and "saves" the Device PROM's version, and the Device
+PROM, which "settles on" a console and finds the color startup file. A
+Device PROM is a file of sections of words with a checksum each ("IFEP
+prom" and a version number first; `cp/fep-file-commands.lisp` reads the
+number, and the Genera CD has the UX machines' one,
+`ifep/solstice-device.prom` in `sun/unbundled.tar`), so a Boot ROM has to
+copy it into memory before it can run. The XL1200's own
+Device PROM is version 330, in two EPROMs (115988, 115989); no dump of it
+or of the Boot ROM is in the open.
+
+Here (`tools/bootprom.py` writes both into `rtl/xl/boot_prom.mem`, 4096
+words):
+
+- The Boot ROM stage is ours, 46 words at the reset address: the boot
+  communication area as data (`*boot-prom-version*` 1, in word 10; until
+  Nov 30 2026 it sat in word 8, so the core's herald said version 0), then
+  code that copies the Device PROM's sections to their addresses, writes
+  its version to `BOOT-DEVICE-PROM-VERSION` and enters it on the boot
+  stack, in FEP mode, the stack cache's lower bound at its frame.
+- The Device PROM is `prom/`, the open boot PROM of
+  [unya/xl1200-emu](https://github.com/unya/xl1200-emu) (1,942 words at
+  F8007162; it calls itself version 330): a three-second countdown, a scan
+  of SCSI addresses 0-6, the first disk whose label names a FEP kernel (or
+  the one picked from its menu when a key is pressed in the countdown),
+  else a CD-ROM with Genera's boot record; the kernel's blocks from the
+  file header's data map, its load map and checksum, `BOOT-FEP-KERNEL-DPN`,
+  then FEP-STARTUP. Its messages are on the console.
+
+Their PROM ran on their emulator only. What it took to run it on this
+machine, each from Symbolics' own code ([prom/README.md](../prom/README.md)
+has the list): cdr code 3 on full-word instructions and entry words, an
+unsigned immediate for `PUSH`, the two-step read of the I/O board's 8-bit
+chips, the WD33C93's Reset command with an ID, and the console brought up
+as the FEP does it (SCN2674, DUSCC, AM9517; keys from the DMA ring). With
+those it runs unchanged in both emulators.
+
+The boot data area, which the kernel's load leaves alone:
+
+- `BOOT-DEVICE-PROM-VERSION` (+54): only Genera's herald reads it.
+- `BOOT-COLOR-STARTUP-FILE-DPN` (+55) and `BOOT-SELECTED-CONSOLE-TYPE`
+  (+56): the I333 kernel uses each only when it holds a fixnum
+  (`READ-SYNC-FILE`; `MAKE-CONSOLE-STREAM`, which then takes one of four
+  console types without looking). The first boot PROM here left both as
+  memory had them; the Device PROM writes NIL, so the kernel finds the
+  file through the label and the console by asking it.
+
+A CD boots through its ISO 9660 boot record (sector 17 of the Genera 8.3
+CD: system "Symbolics Genera", identifier "IFEP Kernel", the kernel's
+first sector at byte 72: 158514, `i325-bol.fep`, the breath-of-life
+kernel, its load map magic first). A drive answers its first command with
+a unit attention; the PROM takes it with REQUEST SENSE and asks again.
+
+Checked:
+
+- The model from reset (`xlemu`): the countdown and the kernel from the
+  disk to `FEP Command:`; a key in the countdown and the menu; `Hello` and
+  `Boot` to Genera's Listener; a blank disk with the Genera CD in the drive
+  to the breath-of-life FEP ("Type "Disk Restore" to initialize your
+  disk.").
+- unya's emulator (built in a Debian container), the same Device PROM file
+  (`tools/bootprom.py --device-prom`) and the standalone disk image as it
+  is on the MiSTer: the same messages on its serial port, `FEP Command:`.
+- The RTL in lockstep with the model from reset (`sim/system`): 70M
+  instructions, through both stages, the kernel's load and the FEP to its
+  prompt, `Show Version` typed there, no difference; the processor alone
+  on the model's bus (`sim/ivory`), 85M.
+- The free-running RTL from reset (`obj_free`): the FEP's greeting 9 s
+  after reset, three of them the countdown; with a blank disk and the
+  Genera CD, the breath-of-life FEP's prompt by 12 s.
+- Not on the MiSTer yet ([TODO.md](TODO.md)).
+
+The core restarts a machine that the boot PROM has halted, for want of
+something to boot from, when an image is mounted: the disks' slots since
+Nov 2026, the CD-ROM drive's too since this PROM boots from it.
+
+### h-c-FUNCTION (Nov 30 2026)
+
+Site Operations: on an XL machine h-c-FUNCTION gets to the FEP when Lisp
+doesn't answer. The pieces, from the sources:
+
+- The processor's reset pin (spec 5.7): "similar to a sequence break, and
+  is used to return the processor to the FEP", an exception through vector
+  5101 that no trap mode inhibits.
+- The I/O board's serial control register (0x04014800) has a bit for it,
+  Genera's `%%MERLIN-SERIAL-CTL-NMI-DISABLE` (bit 2). The FEP writes 0x84
+  and 0xA4 there and Genera never changes the bit, so 1 lets it through
+  (the register's reset bit, 7, reads the same way: 1 is out of reset).
+- The I333 kernel's handler, `LISP-MODE-RESET-TRAP-HANDLER`, calls
+  `PROCESS-RESET-TRAP`, which goes to the FEP's stack and looks for the
+  keys in the console's input: without them it goes back to Lisp.
+
+What raises the pin on the board isn't documented. Here the console does
+(`xl_console`): Function going down with a Hyper and a Control key held,
+once the key's bytes have left for the I/O board, which raises the request
+when the byte is in buffer memory and bit 2 is 1; `xl_machine` holds it
+until the processor takes the trap. The Device PROM keeps bit 2 at 0, since
+nothing is there to take a reset before the kernel runs.
+
+Checked:
+
+- The model with Genera at its Listener (`xlemu`, `{h}` in the typed
+  text): "Waiting for Lisp to stop itself...", "Lisp stopped itself",
+  `FEP Command:`; `Continue` gives Genera back and `(+ 1 2)` answers. At
+  the FEP's prompt before any world is loaded the kernel reports it and
+  carries on: "[Error: Reset from #<DTP-EVEN-PC (24 in (FLAVOR:METHOD
+  FEP::NEXT-DMA-IN-BYTE FEP::MERLIN-HARDWARE-KEYBOARD)) ...>]".
+- The RTL from the model's snapshot at the Listener (`sim/system`,
+  `LOCKSTEP_SNAPSHOT`, `FREE=1`, `{h}`): the same screens, `Continue` and
+  the answer to `(+ 1 2)` included. `XLNMI=1` prints the break's way
+  through the console, the I/O board and the processor, and where the
+  FEP's handler goes with it. The first try sent every other key down as a
+  key up (the break's test had landed inside the key message's if/else in
+  `xl_console`), so the FEP read Function with no Hyper or Control and
+  went back to Lisp; `sim/console` (in `make test`) now holds the
+  console's bytes against the model's for keys, mouse and commands.
+- Lockstep ends at the trap: the processor bench takes it a step after the
+  model, as it does a sequence break; the system bench takes it with the
+  model (the model raises it a tick after the last byte, as the RTL does)
+  and parts in `INVOKE-ON-FEP-STACK`'s second loop, which reads the Lisp
+  stack's memory under the cache: the model's memory is always current,
+  the RTL's is what was last dumped.
+- Not on the MiSTer yet ([TODO.md](TODO.md)).
+
+Not done: a halted processor answers the reset pin on the chip (spec:
+"will not respond to anything other than reset and init when halted");
+here it stays halted until the core is reset.
 
 ## Physical address map (from the IFEP kernel's accesses)
 
@@ -236,8 +357,8 @@ a kernel (`fepfs-lmfs-files.dd` vs `fepfs-lmfs-kernel.dd`):
 - So a boot PROM reads the label, then the load map at LABL-FEP-DPN + 1, then
   the blocks the map names (relative to LABL-FEP-DPN + 1), and starts
   FEP-STARTUP. The boot data area's BOOT-FEP-KERNEL-DPN gets the header's DPN.
-  (The stand-in assumes the data follows the header; the header's data map
-  says where it really is.)
+  (The Device PROM takes the blocks from the header's data map; the first
+  boot PROM here assumed they followed the header.)
 
 ## FEP disk numbering (XL-SETUP-DISK-CONTROLLERS)
 
@@ -802,8 +923,8 @@ What it took (first in the model, then the RTL):
 
 - 82C54 timer and interrupt register (`emu/pit.cpp`, previous section):
   `Start` writes the timer first.
-- Stack cache lower bound. The boot PROM has to set it (the stand-in sets it
-  to FP of FEP-STARTUP's frame): `INVOKE-ON-FEP-STACK` compares it with
+- Stack cache lower bound. The boot PROM has to set it (the Boot ROM stage
+  sets it to FP of the Device PROM's first frame, at the boot stack's base): `INVOKE-ON-FEP-STACK` compares it with
   `*boot-stack-base*`/`*boot-stack-size*` (PROM words 2 and 3) to tell
   whether it is already on the FEP stack, and relocated the stack to nowhere
   when it read 0. And the hardware lowers it: a return to a frame below the
@@ -2131,7 +2252,7 @@ needs them. Quartus 17.0.2, 5CSEBA6, processor alone: 15.5K ALMs (37%),
 Each follows its C++ counterpart in `emu/`:
 
 - `xl_machine`: processor, address decode (as `Machine::phys_read`), boot
-  PROM (512-word block RAM from `boot_prom.mem`), main board registers
+  PROM (4096-word block RAM from `boot_prom.mem`), main board registers
   (0x0A00000C is the interrupt register: pending sources, mask), VME
   registers, the coprocessor bus (the FPA below 0o1000, the microsecond
   clock at 0o1002), device time, the
@@ -2164,7 +2285,10 @@ Each follows its C++ counterpart in `emu/`:
   Nov 2 2026 every block was its own round trip to the main program.)
   Measured rates: "Disk throughput" under Performance.
 - `xl_console`: the console end of the serial line bus (key, mouse and
-  status messages); `xl_keyboard` maps PS/2 to Symbolics keys.
+  status messages, the break); `xl_keyboard` maps PS/2 to Symbolics keys.
+  The console keeps the keys that are down and drops a PC keyboard's
+  typematic repeats (the Symbolics keyboard sends a key once); until Nov
+  30 2026 `xl_keyboard` kept a second such table for that (about 140 ALMs).
 - `xl_video`: video memory (block RAM, second port on the 80 MHz dot clock)
   and an SCN2674 timing generator driven by the initialization registers the
   FEP writes. Departure: the sync runs from power-up with the 80 MHz

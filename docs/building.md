@@ -46,8 +46,14 @@ there.
   running clock, against the host's `gmtime` (`sim/nvram`)
 - the SCSI chip with its disks and CD-ROM drive, driven as Genera drives
   it, on generated images (`sim/scsi`)
+- the console: the bytes it sends for keys, mouse and commands, against the
+  emulator's, and the h-c-FUNCTION break (`sim/console`)
 
 The path to the clone can't have a space in it.
+
+`rtl/xl/boot_prom.mem`, the boot PROM, is in the repository as built;
+`python3 tools/bootprom.py rtl/xl/boot_prom.mem` builds it again from
+[prom/](../prom/README.md) and needs [SBCL](https://www.sbcl.org/).
 
 The rest need an XL1200 FEP disk image:
 
@@ -58,6 +64,10 @@ The rest need an XL1200 FEP disk image:
 - `sim/system`: `make`, then `./obj_dir/Vxl_machine DISK.dd` (the whole
   machine in lockstep) or `./obj_free/Vxl_machine DISK.dd SECONDS` (free
   running, as on the MiSTer); `XLCD=DISC.iso` puts a disc in the drive
+- A second opinion: [unya/xl1200-emu](https://github.com/unya/xl1200-emu),
+  an emulator written apart from this one, runs the core's Device PROM
+  (`python3 tools/bootprom.py --device-prom PROM.bin`, its `--rom`) and its
+  disk images as they are (`--disk`)
 
 ## MiSTer_xl1200
 

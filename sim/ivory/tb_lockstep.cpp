@@ -4,7 +4,9 @@
 //   ./obj_dir/Vivory_core PROM.mem DISK.dd [STEPS] [TYPE-AT TEXT]
 //   LOCKSTEP_FROM=N  the C++ model alone runs the first N steps (see below)
 // The disk image is copied twice (one copy per machine); TEXT is typed on both
-// consoles from step TYPE-AT ('|' is Return, {w N} waits N million steps).
+// consoles from step TYPE-AT ('|' is Return, {w N} waits N million steps,
+// {h} is h-c-FUNCTION: the RTL takes its reset trap a step after the model,
+// as it does a sequence break, so the comparison ends there).
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
@@ -16,6 +18,7 @@
 #include "Vivory_core.h"
 #include "Vivory_core___024root.h"
 #include "verilated.h"
+#include "keyboard.h"
 #include "machine.h"
 
 const char* ivory_opcode_name(int op);
@@ -108,11 +111,15 @@ static void tick() {
   }
   top->hp_sb = dbus->high_priority_sb();
   top->lp_sb = dbus->low_priority_sb();
-  top->reset_req = dbus->reset_request();
+  // the reset request, as the machine holds it until the processor takes the trap
+  static bool reset_held = false;
+  if (dbus->reset_request()) reset_held = true;
+  top->reset_req = reset_held;
   top->usec_clock = dbus->microsecond_clock();
   top->clk = 1; top->eval();
   if (top->hp_sb_taken) dbus->sb_taken(true);
   if (top->lp_sb_taken) dbus->sb_taken(false);
+  if (top->reset_taken) reset_held = false;
   top->clk = 0; top->eval();
   cycles++;
 }
@@ -160,9 +167,17 @@ int main(int argc, char** argv) {
   // the same keys reach both consoles before the same step
   auto type_keys = [&](uint64_t n) {
     if (n >= next_key && typed < text.size()) {
-      if (text[typed] == '{') {   // {w N}: wait N million steps
+      if (text[typed] == '{') {   // {w N}: wait N million steps; {h}: h-c-FUNCTION, the break into the FEP
         size_t end = text.find('}', typed);
-        next_key = n + strtoull(text.c_str() + typed + 2, nullptr, 0) * 1000000;
+        if (text[typed + 1] == 'h') {
+          for (auto& k : {std::pair<bool, uint8_t>{true, K_LEFT_HYPER}, {true, K_LEFT_CONTROL}, {true, K_FUNCTION},
+                          {false, K_FUNCTION}, {false, K_LEFT_CONTROL}, {false, K_LEFT_HYPER}}) {
+            rbus.iob.console.key(k.second, k.first);
+            dbus->iob.console.key(k.second, k.first);
+          }
+          next_key = n + 2000000;
+        } else
+          next_key = n + strtoull(text.c_str() + typed + 2, nullptr, 0) * 1000000;
         typed = end == std::string::npos ? text.size() : end + 1;
       } else {
         char c[2] = {text[typed] == '|' ? '\r' : text[typed], 0};

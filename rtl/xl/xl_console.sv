@@ -29,7 +29,11 @@ module xl_console #(
   // to the processor (DUSCC receiver)
   output logic       tx_pending,
   output logic [7:0] tx_byte,
-  input  logic       tx_pop
+  input  logic       tx_pop,
+  // h-c-FUNCTION, the keyboard's way into the FEP (Site Operations): a pulse
+  // once Function has gone down with a Hyper and a Control key held and the
+  // key's bytes have left the FIFO, so the FEP finds the keys in its input
+  output logic       brk
 );
 
   // ---------------------------------------------------------------- output FIFO
@@ -66,6 +70,7 @@ module xl_console #(
   logic signed [15:0] mx, my;   // motion not yet sent
   logic       second;           // the data byte of a message is next
   logic [7:0] second_byte;
+  logic       brk_armed;
 
   always_ff @(posedge clk) begin
     if (reset) begin
@@ -77,8 +82,13 @@ module xl_console #(
       buttons <= 3'd0; buttons_new <= 1'b0;
       mx <= '0; my <= '0;
       second <= 1'b0;
+      brk_armed <= 1'b0; brk <= 1'b0;
     end else begin
       push <= 1'b0;
+      brk <= 1'b0;
+      if (brk_armed && !second && !push && !tx_pending) begin
+        brk_armed <= 1'b0; brk <= 1'b1;
+      end
 
       if (key_strobe) begin
         kq[kq_wr] <= {key_down, key_code};
@@ -129,11 +139,19 @@ module xl_console #(
           now_down[k] = dn;
           keys_down <= now_down;
           kq_rd <= kq_rd + 3'd1;
-          push <= 1'b1;
-          second <= 1'b1;
-          if (dn) begin push_byte <= 8'hC0; second_byte <= {1'b0, k}; end
-          else if (now_down == '0) begin push_byte <= 8'hA0; second_byte <= 8'h00; end
-          else begin push_byte <= 8'hD0; second_byte <= {1'b0, k}; end
+          // The Symbolics keyboard sends a key once (repeating is the REPEAT
+          // key's job): a key that is down already is a PC keyboard's
+          // typematic repeat, and says nothing.
+          if (keys_down[k] != dn) begin
+            push <= 1'b1;
+            second <= 1'b1;
+            if (dn) begin push_byte <= 8'hC0; second_byte <= {1'b0, k}; end
+            else if (now_down == '0) begin push_byte <= 8'hA0; second_byte <= 8'h00; end
+            else begin push_byte <= 8'hD0; second_byte <= {1'b0, k}; end
+            // Function (060) with Hyper (002, 016) and Control (013, 004) held
+            if (dn && k == 7'o060 && (now_down[7'o002] || now_down[7'o016]) && (now_down[7'o013] || now_down[7'o004]))
+              brk_armed <= 1'b1;
+          end
         end else if (buttons_new && !mouse_strobe) begin
           // 1000 0LMR
           push <= 1'b1; push_byte <= {5'b10000, buttons};

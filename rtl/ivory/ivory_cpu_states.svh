@@ -454,6 +454,7 @@
     count_insn <= 1'b0;
     rsp <= '0;
     if (reset_req) begin
+      reset_taken <= 1'b1;
       pre_trap(TV_RESET, 3'd0);
     end else if (mode <= TM_EXTRA_STACK && hp_sb) begin
       hp_sb_taken <= 1'b1;
@@ -519,6 +520,7 @@
     sc_we <= 1'b0;
     hp_sb_taken <= 1'b0;
     lp_sb_taken <= 1'b0;
+    reset_taken <= 1'b0;
     map_flush <= 1'b0;
     map_load <= 1'b0;
     map_inval <= 1'b0;

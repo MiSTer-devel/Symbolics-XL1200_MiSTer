@@ -67,6 +67,7 @@ static void backtrace(Ivory& cpu, Bus& m) {
 //   m DX DY    move the mouse          b [L][M][R]  set the mouse buttons
 //   k NAME     tap a special key       w N          wait N million instructions
 //   c X        type X with Control held
+//   h          h-c-FUNCTION (Hyper, Control and Function), the break into the FEP
 static uint64_t console_script(Console& console, const std::string& cmd) {
   static const struct { const char* name; uint8_t key; } keys[] = {
       {"Select", K_SELECT}, {"Function", K_FUNCTION}, {"Help", K_HELP}, {"Abort", K_ABORT},
@@ -95,6 +96,14 @@ static uint64_t console_script(Console& console, const std::string& cmd) {
     console.key(K_LEFT_CONTROL, true);
     console.type(arg.c_str());
     console.key(K_LEFT_CONTROL, false);
+    return 2000000;
+  case 'h':
+    console.key(K_LEFT_HYPER, true);
+    console.key(K_LEFT_CONTROL, true);
+    console.key(K_FUNCTION, true);
+    console.key(K_FUNCTION, false);
+    console.key(K_LEFT_CONTROL, false);
+    console.key(K_LEFT_HYPER, false);
     return 2000000;
   case 'w':
     return strtoull(arg.c_str(), nullptr, 0) * 1000000;

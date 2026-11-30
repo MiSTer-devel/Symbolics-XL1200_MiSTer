@@ -11,7 +11,8 @@ which the core maps to the Symbolics ( and ) keys, and '|' as Insert, the
 Symbolics | key (docs/keyboard.md).
 {m DX DY} moves the mouse; {click L}, {click M}, {click R} click a button ({click R shift} with Shift);
 {wait S} pauses S seconds.  {ctrl x}, {meta x}, {ctrl meta x} are chords
-(Control is the left Control key, Meta the left Alt, Super the left Windows).
+(Control is the left Control key, Meta the left Alt, Super the left Windows,
+Hyper the Menu key: {hyper ctrl f3} is h-c-FUNCTION).
 """
 import fcntl, os, struct, sys, time
 
@@ -35,7 +36,8 @@ NAMED = {"enter": 28, "esc": 1, "backspace": 14, "tab": 15, "home": 102, "end": 
          "pause": 119}
 NAMED.update({f"f{i}": 58 + i for i in range(1, 11)})
 NAMED.update({"f11": 87, "f12": 88})
-MODS = {"ctrl": 29, "meta": 56, "super": 125}   # Left Control, Left Alt (Meta), Left Windows (Super)
+# Left Control, Left Alt (Meta), Left Windows (Super), Menu (Hyper)
+MODS = {"ctrl": 29, "meta": 56, "super": 125, "hyper": 127}
 
 
 def emit(fd, etype, code, value):
