@@ -2767,8 +2767,10 @@ the ALU's rotate) against the shared rotate unit, roughly 400 ALMs.
   new contents into the routed design in three minutes (the inferred ROM's
   contents are `db/XL1200.ram0_xl_machine_*.hdl.mif`, one line a word from
   the top address down). The release is seed 2's design with the final
-  PROM put in that way, and the seed in `XL1200.qsf` is 2. On the MiSTer:
-  the two sections' lists, on this file.
+  PROM put in that way, and the seed in `XL1200.qsf` is 2. A full compile
+  of the release's tree with that seed, the same day (the build date is
+  in the bitstream), gave the same file byte for byte, in 48 minutes. On
+  the MiSTer: the two sections' lists, on this file.
 - A DDR3 burst cut short (e.g. by resetting the machine when a file download
   starts) wedges the HPS SDRAM port: DDRAM_BUSY stays high and Main_MiSTer
   hangs on ioctl_wait (once the whole board reset). Put MiSTer's
