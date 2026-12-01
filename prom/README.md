@@ -43,5 +43,14 @@ emulator took less:
   AM9517 putting the console's bytes in buffer memory. Keys are read from
   there, not from the DUSCC's receiver.
 - The keyboard's break stays off (serial control bit 2) until the FEP runs.
+- A drive's unit attention, its answer to the first command after power-on
+  or a disc change, is taken with REQUEST SENSE and the command sent again;
+  the wait for the chip is several seconds, for a slow disk.
+- The menu probes an address again when it is picked and the scan had found
+  nothing there.
 - The boot communication area is the Boot ROM's and isn't written;
   `BOOT-DEVICE-PROM-VERSION` is left as the Boot ROM set it.
+- The boot data area is in the block the Boot ROM sets aside
+  (`VMA-BOOT-SPY-BLOCK` in `hw-defs.lisp`), not at F8040940 in the trap
+  vector page, where a Genera world's load writes over it
+  ([docs/NOTES.md](../docs/NOTES.md#the-boot-prom-in-two-stages-nov-30-2026)).

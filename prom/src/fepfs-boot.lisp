@@ -7,7 +7,7 @@
 ;;;;   3. Extract fep_dpn (word 53) -> read FEPF file header at fep_dpn
 ;;;;   4. Flatten direct & indirect (FEPP, bit 24) extent table into VMA-EXTENT-TBL
 ;;;;   5. Stream pages via fep-load-and-verify-stream
-;;;;   6. Write BOOT-FEP-KERNEL-DPN = (7 << 27) | fep_dpn to 0xF8040975
+;;;;   6. Write BOOT-FEP-KERNEL-DPN = (7 << 27) | fep_dpn
 
 ;;; (fepfs-append-extent dpn npages) — append (dpn, npages) pair to VMA-EXTENT-TBL
 (defproc fepfs-append-extent (2 2)
@@ -282,7 +282,7 @@
   (zerop (sp-pop))
   (branch-true ftb-fail)
 
-  ;; Write BOOT-FEP-KERNEL-DPN = ((7 + tid) << 27) | (fep_dpn & 0x07FFFFFF) to 0xF8040975
+  ;; Write BOOT-FEP-KERNEL-DPN = ((7 + tid) << 27) | (fep_dpn & 0x07FFFFFF)
   (push (fp 2))
   (add (imm 7)) ; new_byte = unit (7..13)
   (push (lp 0))

@@ -117,7 +117,7 @@ words):
 
 - The Boot ROM stage is ours, 46 words at the reset address: the boot
   communication area as data (`*boot-prom-version*` 1, in word 10; until
-  Nov 30 2026 it sat in word 8, so the core's herald said version 0), then
+  Nov 30 2026 it sat in word 8, so the core's version text said 0), then
   code that copies the Device PROM's sections to their addresses, writes
   its version to `BOOT-DEVICE-PROM-VERSION` and enters it on the boot
   stack, in FEP mode, the stack cache's lower bound at its frame.
@@ -138,15 +138,33 @@ chips, the WD33C93's Reset command with an ID, and the console brought up
 as the FEP does it (SCN2674, DUSCC, AM9517; keys from the DMA ring). With
 those it runs unchanged in both emulators.
 
-The boot data area, which the kernel's load leaves alone:
+The boot data area is in the block the Boot ROM names in the boot
+communication area (`*BOOT-SPY-BLOCK-ADDRESS*`): F8000F00 here, the 256
+words between the boot stack (F8000100, 0xE00 words) and the FEP's
+overlays. Until Nov 30 2026 it was at F8040940, `sysdf1`'s
+`%SPY-BLOCK-BASE`, a gap in the trap vector page (vectors 4500-4777
+octal): but a Genera world's load covers the whole page (GENERA_8_3.ILOD:
+one entry, F8040000 on, with its handler for unused vectors in the gap),
+so `Boot` wrote over the area, and `(sct:system-version-info)` said
+"Device PROM version Unknown" where an XL1201's says "Boot ROM version
+316, Device PROM version 330" (the headers of LispEngineer's
+genera-patches). The VLM's life support keeps the area beside its boot
+communication area, in what is ROM on the machine; where a real Boot ROM
+puts it isn't known. Nothing in the I333 kernel or the world points into
+the old place: every access goes through the pointer. Now the text reads
+"Boot ROM version 1, Device PROM version 330", and `BOOT-FEP-KERNEL-DPN`
+outlives a boot.
 
-- `BOOT-DEVICE-PROM-VERSION` (+54): only Genera's herald reads it.
+- `BOOT-DEVICE-PROM-VERSION` (+54): only Genera's version text reads it.
 - `BOOT-COLOR-STARTUP-FILE-DPN` (+55) and `BOOT-SELECTED-CONSOLE-TYPE`
   (+56): the I333 kernel uses each only when it holds a fixnum
   (`READ-SYNC-FILE`; `MAKE-CONSOLE-STREAM`, which then takes one of four
   console types without looking). The first boot PROM here left both as
   memory had them; the Device PROM writes NIL, so the kernel finds the
   file through the label and the console by asking it.
+
+The menu looks again at a device picked from it when the scan found
+nothing there (a disc that went in afterwards, a disk that came ready).
 
 A CD boots through its ISO 9660 boot record (sector 17 of the Genera 8.3
 CD: system "Symbolics Genera", identifier "IFEP Kernel", the kernel's
@@ -171,7 +189,19 @@ Checked:
 - The free-running RTL from reset (`obj_free`): the FEP's greeting 9 s
   after reset, three of them the countdown; with a blank disk and the
   Genera CD, the breath-of-life FEP's prompt by 12 s.
-- Not on the MiSTer yet ([TODO.md](TODO.md)).
+- On the MiSTer (build 51, a scratch copy of the standalone disk and a
+  blank image through temporary MGLs): the PROM's lines down to "handing
+  off to FEP-STARTUP...", `FEP Command:`, `Hello`, `Boot` and the
+  Listener; "Boot ROM version 1, Device PROM version 330" from
+  `(sct:system-version-info)`; `Halt Machine`, `Continue` and `(* 6 7)`.
+  A key in the countdown and the menu; with the CD mounted a second after
+  the disk the menu listed the disk alone, and `2` booted the CD. The
+  blank disk with the CD: "loading IFEP kernel from CART9: (ISO-9660)",
+  `Type "Disk Restore" to initialize your disk.`, and `Show Version`:
+  "Fep version 325 (IFEP Kernel 325.10, IFEP Utilities 325.8) running in
+  RAM". The blank disk alone: "ERROR - no bootable SCSI disk or CD-ROM
+  found."; the CD mounted ten seconds later started the machine again,
+  and it booted from it.
 
 The core restarts a machine that the boot PROM has halted, for want of
 something to boot from, when an image is mounted: the disks' slots since
@@ -217,13 +247,20 @@ Checked:
   `xl_console`), so the FEP read Function with no Hyper or Control and
   went back to Lisp; `sim/console` (in `make test`) now holds the
   console's bytes against the model's for keys, mouse and commands.
+- The free-running RTL from reset, as on the MiSTer (`obj_free`, 82
+  simulated seconds, `^` in the typed text): the countdown, `Hello` and
+  `Boot` from 12 s, the Listener by 39 s, the break at 48 s and the FEP's
+  prompt by 50 s, `Continue`, and `(+ 1 2)` answered.
 - Lockstep ends at the trap: the processor bench takes it a step after the
   model, as it does a sequence break; the system bench takes it with the
   model (the model raises it a tick after the last byte, as the RTL does)
   and parts in `INVOKE-ON-FEP-STACK`'s second loop, which reads the Lisp
   stack's memory under the cache: the model's memory is always current,
   the RTL's is what was last dumped.
-- Not on the MiSTer yet ([TODO.md](TODO.md)).
+- On the MiSTer (build 51; Menu, Control and F3 from `kbd.py`'s `{hyper
+  ctrl f3}`) with Genera at its Listener: "Waiting for Lisp to stop
+  itself...", "Lisp stopped itself", `FEP Command:`; `Continue`, and
+  `(+ 1 2)` answered.
 
 Not done: a halted processor answers the reset pin on the chip (spec:
 "will not respond to anything other than reset and init when halted");
@@ -328,7 +365,8 @@ Genera 8.3 transcript, kept in `research/media/reference/`:
 
 | VMA | Use | Evidence |
 |-----|-----|----------|
-| 0xF8000100-0xF8000FFF | boot stack (*BOOT-STACK-BASE*/SIZE) | VLM life-support `BootComm.h` uses the same; overlays start at 0xF8001000 |
+| 0xF8000100-0xF8000EFF | boot stack (*BOOT-STACK-BASE*/SIZE) | VLM life-support `BootComm.h` gives it 0xF8000100-0xF8000FFF; overlays start at 0xF8001000 |
+| 0xF8000F00-0xF8000FFF | the Boot ROM's block, with the boot data area (*BOOT-SPY-BLOCK-ADDRESS*) | ours: [the boot PROM](#the-boot-prom-in-two-stages-nov-30-2026) |
 | 0xF8001000-0xF80066FF | overlay area | FLOD load records |
 | 0xF8006700-0xF800BFFF | FEP heap | kernel constants passed to %ALLOCATE-INITIALIZE |
 | 0xF800C000-0xF8017FFF | IFEP kernel | kernel load map |
@@ -336,9 +374,9 @@ Genera 8.3 transcript, kept in `research/media/reference/`:
 | 0xF8041000/0xF8041100 | FEP / system communication areas | sysdf1 |
 
 Boot data area (sysdf1 BOOT-DATA-AREA, at *BOOT-SPY-BLOCK-ADDRESS*, octal
-offsets from 56): BOOT-FEP-KERNEL-DPN at +63 octal holds the disk address the
-kernel came from; bits 31:27 are the FEP unit number, which becomes the
-default `FEPn:` device.
+offsets from 56): BOOT-FEP-KERNEL-DPN at +65 octal (the eighth word, 53
+decimal) holds the disk address the kernel came from; bits 31:27 are the
+FEP unit number, which becomes the default `FEPn:` device.
 
 ## How the FEP kernel is found on disk
 
@@ -2710,6 +2748,27 @@ the ALU's rotate) against the shared rotate unit, roughly 400 ALMs.
   Boot, ping 40 s after Boot, the status line's time agreeing with the
   Mac's clock to the second, Login, `Halt Machine` to the FEP's prompt,
   `Continue`, and `(+ 1 2)` at the Listener.
+- Build 51 (Nov 30 2026, `releases/XL1200_20261201.rbf`, replacing build
+  50): the boot PROM in two stages with the open Device PROM, the menu and
+  the CD-ROM boot, h-c-FUNCTION, the boot data area out of the trap vector
+  page ([the boot PROM](#the-boot-prom-in-two-stages-nov-30-2026),
+  [h-c-FUNCTION](#h-c-function-nov-30-2026)); the PROM is 4096 words of
+  block memory (58% of it used now). With the break's logic the design
+  synthesized to 34,210 ALMs and seed 11 could not route (35,404 in the
+  fit, 24 minutes); the keys' table taken out of `xl_keyboard` brought it
+  to 34,065, build 50's size (34,074). Then, in Docker: seeds 11 and 9
+  failed routing in 25 minutes, 5 was stopped at an hour and a half, 3
+  finished 0.131 ns short, and seed 2 routed (59 minutes, 52 of them the
+  fitter): 34,954 ALMs (83%), setup slack +0.428 ns core, +0.960 video,
+  +0.289 HDMI, +0.263 HPS, hold +0.248. Seed 4 on the Mac routed too
+  (46 minutes, 35,184 ALMs, +0.329); the board saw that one first. The
+  PROM changed twice after the design had routed (the boot data area, the
+  menu's second look): `quartus_cdb --update_mif` and `quartus_asm` put
+  new contents into the routed design in three minutes (the inferred ROM's
+  contents are `db/XL1200.ram0_xl_machine_*.hdl.mif`, one line a word from
+  the top address down). The release is seed 2's design with the final
+  PROM put in that way, and the seed in `XL1200.qsf` is 2. On the MiSTer:
+  the two sections' lists, on this file.
 - A DDR3 burst cut short (e.g. by resetting the machine when a file download
   starts) wedges the HPS SDRAM port: DDRAM_BUSY stays high and Main_MiSTer
   hangs on ioctl_wait (once the whole board reset). Put MiSTer's

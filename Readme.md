@@ -18,7 +18,8 @@ image and runs Genera 8.3.
 - The Symbolics keyboard's keys on a PC keyboard, and the three-button
   mouse
 - SCSI disks and a CD-ROM drive from image files; Genera writes to its disk
-  and saves worlds on it
+  and saves worlds on it. The machine starts from either: its boot PROM
+  finds the FEP on the disk or on the Genera CD
 - Ethernet through the MiSTer, by cable or WiFi: ping, FTP, telnet and the
   CL-HTTP web server
 - The calendar clock, set from the MiSTer's
@@ -50,7 +51,8 @@ image and runs Genera 8.3.
 4. Put the disk image in `games/XL1200/` as `boot0.vhd`; the core mounts it
    by itself.
 5. Start XL1200 from the Computer menu.
-6. At the `FEP Command:` prompt type `Hello`, then `Boot`.
+6. The boot PROM counts down three seconds and loads the FEP from the disk.
+   At the `FEP Command:` prompt type `Hello`, then `Boot`.
 7. When Genera is up, type `Login Lisp-Machine`.
 
 `MiSTer_xl1200` is MiSTer's main program with this core's network and clock
@@ -62,7 +64,12 @@ function keys: [docs/keyboard.md](docs/keyboard.md).
 
 Before you switch cores or copy the image off the card, type `Halt Machine`
 in Genera. That leaves you at the FEP prompt: `Continue` goes back to
-Genera, `Hello` and `Boot` start it again.
+Genera, `Hello` and `Boot` start it again. Menu, Control and F3 together
+(the Symbolics h-c-FUNCTION) bring up the same prompt without a command.
+
+A key pressed during the countdown lists the disks and the CD the machine
+can start from; a digit picks one. With the Genera 8.3 CD and no FEP on
+the disk it starts from the CD.
 
 ## With the prebuilt disk
 
@@ -152,7 +159,8 @@ How it works: [docs/NOTES.md](docs/NOTES.md#network).
 - Genera doesn't answer ping: check `MiSTer_xl1200` and its `MiSTer.ini` lines, the Network option (`eth0` with a cable, `tap0` over WiFi) and that the address is on your LAN (the prebuilt disk's is 192.168.50.92).
 - A connection beyond your LAN fails just after Genera starts: try again in a minute.
 - FTP connects but a transfer is refused: the client is in passive mode; use active mode.
-- No FEP prompt: a debug build's Debug line shows where it stopped, [docs/NOTES.md](docs/NOTES.md#debug-line).
+- "no bootable SCSI disk or CD-ROM found": no image is mounted, or the disk has no FEP on it. Mount one and the machine starts again.
+- No FEP prompt and no message: a debug build's Debug line shows where it stopped, [docs/NOTES.md](docs/NOTES.md#debug-line).
 
 ## More
 
@@ -168,6 +176,9 @@ How it works: [docs/NOTES.md](docs/NOTES.md#network).
   follows.
 - The [SparcStation 20 core](https://github.com/MiSTer-devel/SunSparcStation20_MiSTer):
   the DDR arbiter and the Ethernet mailbox client, used under the GPL.
+- [unya/xl1200-emu](https://github.com/unya/xl1200-emu): the open boot
+  PROM the core's Device PROM comes from, and its assembler, used under
+  the MIT license ([prom/](prom/README.md)).
 - Douglas Fields, [symbolics.lisp.engineer](https://symbolics.lisp.engineer)
   and [genera-patches](https://github.com/LispEngineer/genera-patches):
   the XL1201 patches with the Y2K fix, and the XL1201 timings and

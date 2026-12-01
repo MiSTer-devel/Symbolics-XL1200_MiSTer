@@ -2,18 +2,13 @@
 
 In the order they'll be done. Bugs come first whenever they turn up.
 
-1. The two-stage boot PROM and h-c-FUNCTION on the MiSTer
-   ([NOTES.md](NOTES.md#the-boot-prom-in-two-stages-nov-30-2026)): they are
-   checked in the model and in the RTL simulations, not yet on the board.
-   There: the countdown and `FEP Command:` from the disk, `Hello` and `Boot`;
-   a key in the countdown and the menu; a blank scratch disk with the Genera
-   CD in the drive to the breath-of-life FEP; Menu, Control and F3 with
-   Genera running, then `Continue`. Then the release (the README's steps and
-   troubleshooting follow the new PROM's messages).
-   After that: h-c-FUNCTION with the processor halted. The chip answers
-   its reset pin when halted (spec 5.5), so on the machine the keys bring
-   the FEP back after a crash; the core's processor stays halted
-   ([NOTES.md](NOTES.md#h-c-function-nov-30-2026)).
+1. h-c-FUNCTION with the processor halted. The chip answers its reset pin
+   when halted (spec 5.5), so on the machine the keys bring the FEP back
+   after a crash; the core's processor stays halted
+   ([NOTES.md](NOTES.md#h-c-function-nov-30-2026)). And the reset stack
+   pointer: `sysdf1` has `%INIT-SP` at VMA=PMA 10000 octal (F8001000), the
+   model and the RTL use F8008000 (an octal digit too many; the Boot ROM
+   stage moves the stack before anything depends on it).
 2. A compatibility pass, in progress ([NOTES.md](NOTES.md#compatibility)
    has what passed: Zmacs, Document Examiner, Inspector, Debugger, Peek, a
    full GC, Save World and booting the saved world, the MacIvory animation
@@ -27,8 +22,8 @@ In the order they'll be done. Bugs come first whenever they turn up.
    through the OSD while Genera runs (the new disc's UNIT ATTENTION is
    checked in `sim/scsi` only), and a whole install from the 8.3 CD as its
    guide has it, on a blank disk: the Device PROM starts the CD's
-   breath-of-life kernel (in the model: `Type "Disk Restore" to initialize
-   your disk.`), then `Disk Restore`, FEP-Tape's `Read Image File` of
+   breath-of-life kernel (on the MiSTer: `Type "Disk Restore" to
+   initialize your disk.`), then `Disk Restore`, FEP-Tape's `Read Image File` of
    `BASIC_WORLD.TAPE` with the kernel, flods and world onto the disk, and a
    boot from that world.
    Anything that breaks is reproduced in the free-running simulation or the

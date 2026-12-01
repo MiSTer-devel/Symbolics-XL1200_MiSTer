@@ -72,12 +72,24 @@
 (defconst PMA-SCSI-START-WRAP      #x4401A000) ; (wrap_seg<<3)|start_seg = (7<<3)|5 = 0x3D
 (defconst PMA-SCSI-DMA-COUNTER     #x4401B800) ; DMA word offset within segment
 
-;;; Wired Boot Comm Area (0xFFFE0000..0xFFFE003F) & BOOT-DATA-AREA (0xF8040940)
-(defconst VMA-BOOT-COMM-BASE       #xFFFE0000)
-(defconst VMA-BOOT-SPY-CMD         #xF804096E)
-(defconst VMA-BOOT-SPY-STATUS      #xF804096F)
-(defconst VMA-BOOT-CRASH-ACTION    #xF8040970)
-(defconst VMA-BOOT-FEP-KERNEL-DPN  #xF8040975) ; (unit << 27) | dpn
+;;; The boot data area (sysdf1 BOOT-DATA-AREA), 46 words into the block the Boot ROM sets aside
+;;; and names in the boot communication area (*BOOT-SPY-BLOCK-ADDRESS*; tools/bootprom.py reads
+;;; VMA-BOOT-SPY-BLOCK here for it).  The block is the top 256 words under the FEP's overlays,
+;;; above the boot stack: sysdf1's %SPY-BLOCK-BASE, in a gap of the trap vector page, is where a
+;;; Genera world's load puts its filler for unused vectors, and a real machine's Genera still
+;;; reads the Device PROM's version from the area after booting.
+(defconst VMA-BOOT-SPY-BLOCK       #xF8000F00)
+(defconst VMA-BOOT-SPY-CMD         #xF8000F2E)
+(defconst VMA-BOOT-SPY-STATUS      #xF8000F2F)
+(defconst VMA-BOOT-CRASH-ACTION    #xF8000F30)
+(defconst VMA-BOOT-CRASH-TYPE      #xF8000F31)
+(defconst VMA-BOOT-CRASH-PC        #xF8000F32)
+(defconst VMA-BOOT-CRASH-VMA       #xF8000F33)
+(defconst VMA-BOOT-CRASH-VECTOR    #xF8000F34)
+(defconst VMA-BOOT-FEP-KERNEL-DPN  #xF8000F35) ; (unit << 27) | dpn
+(defconst VMA-BOOT-DEVICE-PROM-VERSION #xF8000F36) ; the Boot ROM's to set
+(defconst VMA-BOOT-COLOR-STARTUP-DPN #xF8000F37)
+(defconst VMA-BOOT-CONSOLE-TYPE    #xF8000F38)
 (defconst VMA-FCA-BASE             #xF8041000) ; FEP-COMMUNICATION-AREA
 (defconst VMA-FCA-VERSION          #xF8041000) ; FEP-VERSION-NUMBER
 (defconst VMA-FCA-FEP-STARTUP      #xF8041002) ; (FUNCTION FEP-STARTUP)

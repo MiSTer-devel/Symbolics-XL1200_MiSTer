@@ -20,7 +20,7 @@ that.  No dump of either exists in the open, so:
     python3 tools/bootprom.py --device-prom OUT.bin
         only assemble prom/src into its "IFEP prom" file
 """
-import os, shutil, struct, subprocess, sys, tempfile
+import os, re, shutil, struct, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from ivasm import Asm
@@ -33,9 +33,11 @@ PROM_RAM_WORDS = 4096          # the PROM block RAM in the core
 FIX, LOC, PHYS, EVEN_PC = 0o10, 0o31, 0o40, 0o46
 CYC_RAW = 11
 
-STACK_BASE, STACK_SIZE = 0xF8000100, 0xF00
-BOOT_DATA = 0xF8040940 + 0o56  # sysdf1 BOOT-DATA-AREA at *BOOT-SPY-BLOCK-ADDRESS*
-BOOT_DEVICE_PROM_VERSION = BOOT_DATA + 8
+# The boot stack, and above it the block for the boot data area (sysdf1
+# BOOT-DATA-AREA, 0o56 words into it), which prom/src/hw-defs.lisp places:
+# the same words under the FEP's overlays (0xF8001000) the VLM's life support
+# gives the stack alone.
+STACK_BASE, STACK_SIZE = 0xF8000100, 0xE00
 BOOT_PROM_VERSION = 1          # ours; a real Boot ROM's number isn't known
 
 PROM_DIR = os.path.join(HERE, '..', 'prom')
@@ -73,6 +75,16 @@ def read_device_prom(path):
         off += 5 * n + 4
 
 
+def spy_block():
+    """*BOOT-SPY-BLOCK-ADDRESS*, as the Device PROM's source has it."""
+    src = open(os.path.join(PROM_DIR, 'src', 'hw-defs.lisp')).read()
+    m = re.search(r'\(defconst\s+VMA-BOOT-SPY-BLOCK\s+#x([0-9A-Fa-f]+)\)', src)
+    block = int(m.group(1), 16)
+    if not STACK_BASE + STACK_SIZE <= block <= 0xF8001000 - 0x100:
+        sys.exit(f"bootprom: the boot data block at {block:08x} isn't between the boot stack and the overlays")
+    return block
+
+
 def comm_area():
     """Boot communication area: the first words of the PROM (sysdf1)."""
     p = {i: (FIX, 0) for i in range(0o100)}        # unprogrammed: fixnum 0 (serial number 0)
@@ -81,7 +93,7 @@ def comm_area():
     p[2] = (LOC, STACK_BASE)                       # *boot-stack-base*
     p[3] = (FIX, STACK_SIZE)                       # *boot-stack-size*
     p[4] = (FIX, 0)                                # *boot-spy-pc*
-    p[7] = (LOC, BOOT_DATA - 0o56)                 # *boot-spy-block-address*
+    p[7] = (LOC, spy_block())                      # *boot-spy-block-address*
     p[10] = (FIX, BOOT_PROM_VERSION)               # *boot-prom-version*
     return p
 
@@ -122,7 +134,7 @@ def build(version, sections, entry):
         word += len(words)
 
     # Its version, where Genera's herald looks for it ("saved by Boot ROM")
-    loc(BOOT_DEVICE_PROM_VERSION); push(version); a.i('%memory-write', 'POP')
+    loc(spy_block() + 0o56 + 8); push(version); a.i('%memory-write', 'POP')   # BOOT-DEVICE-PROM-VERSION
 
     # The Device PROM's first frame on the boot stack, entered as if called
     # from here.  The stack cache shadows the frame before it is written

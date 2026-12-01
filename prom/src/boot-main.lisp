@@ -27,6 +27,33 @@
   (memory-write (sp-pop))
   (ret-fixnum 0))
 
+;;; (scan-target tid) -- probe one SCSI address and note in the scan table what it has to boot
+;;; from: a disk with a FEP kernel (1), a CD-ROM with one (2) or nothing (0).  Returns that.
+;;; Locals: lp0=where the kernel is (the file header's DPN, the CD's sector)
+(defproc scan-target (1 1)
+  (push-n-nils (imm 1))
+  (call-void scan-tbl-set (push (fp 2)) (push-fixnum 0) (push-fixnum 0))
+  (call-void scan-tbl-set (push (fp 2)) (push-fixnum 1) (push-fixnum 0))
+  (call-val fepfs-probe-target (push (fp 2)))
+  (pop (lp 0))
+  (push (lp 0))
+  (zerop (sp-pop))
+  (branch-true stg-try-cd)
+  (call-void scan-tbl-set (push (fp 2)) (push-fixnum 0) (push-fixnum 1))
+  (call-void scan-tbl-set (push (fp 2)) (push-fixnum 1) (push (lp 0)))
+  (ret-fixnum 1)
+(:label stg-try-cd)
+  (call-val iso9660-probe-target (push (fp 2)))
+  (pop (lp 0))
+  (push (lp 0))
+  (zerop (sp-pop))
+  (branch-true stg-none)
+  (call-void scan-tbl-set (push (fp 2)) (push-fixnum 0) (push-fixnum 2))
+  (call-void scan-tbl-set (push (fp 2)) (push-fixnum 1) (push (lp 0)))
+  (ret-fixnum 2)
+(:label stg-none)
+  (ret-fixnum 0))
+
 ;;; (scsi-scan-all) — probe SCSI targets 0..6 for bootable FEPFS disks and ISO-9660 CD-ROMs
 ;;; Populates VMA-SCSI-SCAN-TBL (kind: 0=none, 1=FEPFS disk, 2=ISO-9660 CD-ROM; word 1=dpn/lba),
 ;;; sets VMA-G-ELIGIBLE-CNT and VMA-G-DEFAULT-TID (255 if none), returns eligible count.
@@ -45,29 +72,10 @@
   (lessp (imm 7))
   (branch-false ssa-pick-def)
 
-  (call-void scan-tbl-set (push (lp 0)) (push-fixnum 0) (push-fixnum 0))
-  (call-void scan-tbl-set (push (lp 0)) (push-fixnum 1) (push-fixnum 0))
-
-  ;; 1. Try FEPFS hard disk probe
-  (call-val fepfs-probe-target (push (lp 0)))
-  (pop (lp 1))
-  (push (lp 1))
-  (zerop (sp-pop))
-  (branch-true ssa-try-cd)
-  (call-void scan-tbl-set (push (lp 0)) (push-fixnum 0) (push-fixnum 1))
-  (call-void scan-tbl-set (push (lp 0)) (push-fixnum 1) (push (lp 1)))
-  (increment (lp 2))
-  (branch ssa-next)
-
-(:label ssa-try-cd)
-  ;; 2. Try ISO-9660 CD-ROM probe
-  (call-val iso9660-probe-target (push (lp 0)))
-  (pop (lp 1))
-  (push (lp 1))
+  ;; a FEPFS hard disk, else an ISO-9660 CD-ROM
+  (call-val scan-target (push (lp 0)))
   (zerop (sp-pop))
   (branch-true ssa-next)
-  (call-void scan-tbl-set (push (lp 0)) (push-fixnum 0) (push-fixnum 2))
-  (call-void scan-tbl-set (push (lp 0)) (push-fixnum 1) (push (lp 1)))
   (increment (lp 2))
 
 (:label ssa-next)
@@ -311,8 +319,12 @@
   (call-void console-putc (push-fixnum 13))
   (call-void console-putc (push-fixnum 10))
 
-  ;; Verify chosen target is eligible (kind != 0)
+  ;; Verify chosen target is eligible (kind != 0); if the scan found nothing there, look again:
+  ;; a disc may have gone in, or a disk come ready, since
   (call-val scan-tbl-get (push (lp 1)) (push-fixnum 0))
+  (zerop (sp-pop))
+  (branch-false sbt-ok)
+  (call-val scan-target (push (lp 1)))
   (zerop (sp-pop))
   (branch-false sbt-ok)
 

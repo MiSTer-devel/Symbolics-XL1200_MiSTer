@@ -18,6 +18,6 @@ you expect. The Symbolics-only keys are on these PC keys:
   Genera never sees it. The core's Display option picks the one shown first.
 
 Menu, Control and F3 together are h-c-FUNCTION: they stop Genera and bring up
-the FEP prompt when it doesn't answer. `Continue` there goes back to Genera.
+the FEP prompt. `Continue` there goes back to Genera.
 
 The mouse's three buttons are the Symbolics mouse's Left, Middle and Right.

@@ -169,16 +169,16 @@ void Machine::boot_fep(Ivory& cpu) {
   p[1] = fixnum(01011);                            // *boot-system-type*: XL1200
   // The boot stack sits below the FEP overlay area (0xF8001000-0xF80066FF);
   // same place the VLM's life support puts it.
-  const uint32_t stack_base = 0xF8000100u, stack_size = 0xF00;
+  const uint32_t stack_base = 0xF8000100u, stack_size = 0xE00;
   p[2] = mkw(DTP_LOCATIVE, stack_base);            // *boot-stack-base*
   p[3] = fixnum(stack_size);                       // *boot-stack-size*
   p[4] = fixnum(0);                                // *boot-spy-pc*
-  p[7] = mkw(DTP_LOCATIVE, 0xF8040940u);           // *boot-spy-block-address*
+  p[7] = mkw(DTP_LOCATIVE, 0xF8000F00u);           // *boot-spy-block-address* (as tools/bootprom.py)
   p[10] = fixnum(1);                               // *boot-prom-version*
   // Boot data area (at the spy block, sysdf1 BOOT-DATA-AREA, offsets octal 56+n):
   // BOOT-FEP-KERNEL-DPN tells the FEP which unit it came from (bits 31:27), which
   // becomes the default FEPn: device.  SCSI target 0 is FEP unit 7.
-  phys_write(0x40940 + (056 + 7), fixnum((int32_t)((7u << 27) | 20151u)));
+  phys_write(0xF00 + (056 + 7), fixnum((int32_t)((7u << 27) | 20151u)));
 
   // Enter FEP-STARTUP as the boot PROM would: FEP mode, a frame on the boot stack.
   cpu.init();
