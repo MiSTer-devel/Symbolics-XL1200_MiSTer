@@ -2770,7 +2770,14 @@ the ALU's rotate) against the shared rotate unit, roughly 400 ALMs.
   PROM put in that way, and the seed in `XL1200.qsf` is 2. A full compile
   of the release's tree with that seed, the same day (the build date is
   in the bitstream), gave the same file byte for byte, in 48 minutes. On
-  the MiSTer: the two sections' lists, on this file.
+  the MiSTer: the two sections' lists, on this file. Then the prebuilt
+  disk's world, started from the Computer menu: Login, the Listener, Zmacs
+  (a key held a second and a half, with a PC keyboard's repeats from
+  `kbd.py`'s `{hold}`, types one character), Document Examiner, Peek, the
+  System Menu by mouse, the CLIM demos' 15 Puzzle by a click, SMPTE bars on
+  the color screen and Pause, ping and CL-HTTP's home page from the LAN,
+  h-c-FUNCTION and `Continue`, `Halt Machine` (it asks Yes or No in this
+  world) and `Continue`.
 - A DDR3 burst cut short (e.g. by resetting the machine when a file download
   starts) wedges the HPS SDRAM port: DDRAM_BUSY stays high and Main_MiSTer
   hangs on ioctl_wait (once the whole board reset). Put MiSTer's

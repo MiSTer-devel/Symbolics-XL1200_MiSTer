@@ -53,9 +53,11 @@ Display option.
 - Fourier Fractals: known problem (images show without a color map)
 - CLIM demos: `(clim-demo::start-demo)` opens the launcher (CAD, navigation,
   puzzle, address book, Thinkadot, plotting, editors, polyhedron, browser).
-  MiSTer (launcher). For scripted tests, place the pointer with
-  `(tv:mouse-warp x y)` and nudge it before clicking: the menu ignored
-  kbd.py's relative moves alone (a test-tool limit; a real mouse works).
+  MiSTer (launcher, 15 Puzzle). A demo runs in the Listener's process:
+  Control-Meta-Abort gets the Listener back. For scripted tests, place the
+  pointer with `(tv:mouse-warp x y)` and nudge it before clicking: the menu
+  ignored kbd.py's relative moves alone (a test-tool limit; a real mouse
+  works).
   CAD Demo: known problem (its drawing pane collapses under the menu bar)
 - CLIM Lisp Listener, Browser: by name. untried
 

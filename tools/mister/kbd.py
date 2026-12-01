@@ -10,7 +10,8 @@ TEXT is typed as on a PC keyboard; {name} presses a key: {enter}, {f1}..{f12},
 which the core maps to the Symbolics ( and ) keys, and '|' as Insert, the
 Symbolics | key (docs/keyboard.md).
 {m DX DY} moves the mouse; {click L}, {click M}, {click R} click a button ({click R shift} with Shift);
-{wait S} pauses S seconds.  {ctrl x}, {meta x}, {ctrl meta x} are chords
+{wait S} pauses S seconds.  {hold x S} holds a key S seconds, with the repeats
+a PC keyboard sends meanwhile.  {ctrl x}, {meta x}, {ctrl meta x} are chords
 (Control is the left Control key, Meta the left Alt, Super the left Windows,
 Hyper the Menu key: {hyper ctrl f3} is h-c-FUNCTION).
 """
@@ -84,6 +85,18 @@ def main():
                 press(fd, BUTTONS[word[1]], len(word) > 2 and word[2] == "shift")
             elif word[0] == "wait":
                 time.sleep(float(word[1]))
+            elif word[0] == "hold":   # {hold x S}: down, autorepeat events, up
+                code = NAMED[word[1]] if word[1] in NAMED else KEYS[word[1]]
+                emit(fd, EV_KEY, code, 1)
+                emit(fd, EV_SYN, 0, 0)
+                end = time.time() + float(word[2])
+                time.sleep(0.25)
+                while time.time() < end:
+                    emit(fd, EV_KEY, code, 2)
+                    emit(fd, EV_SYN, 0, 0)
+                    time.sleep(0.033)
+                emit(fd, EV_KEY, code, 0)
+                emit(fd, EV_SYN, 0, 0)
             elif word[0] in MODS:   # {ctrl x}, {meta x}, {ctrl meta x}: a chord
                 held = [MODS[w] for w in word[:-1]]
                 for m in held:
