@@ -2153,6 +2153,15 @@ puts Genera on the LAN at its own address ([WiFi](#wifi), below).
   commits on, none in the bridge's code) without the comment in the poll,
   as pull request MiSTer-devel/Main_MiSTer#1438; the patch file is that
   commit and `releases/MiSTer_xl1200` its build.
+- Nov 27 2026: the pull request merged (8f2fc4c on Main's master, the
+  patch file's lines unchanged), and Main's nightly builds have the bridge
+  from that day; its newest release, `MiSTer_20261010`, is older. Nov 30:
+  `releases/MiSTer_xl1200` and the patch file left the repository, and the
+  README has a nightly build under `main=` in their place. On the MiSTer
+  (build 51, tap0 over WiFi, `main=MiSTer_unstable_20261130_14d873`):
+  Genera's status line agrees with the Mac's clock, ping 10 of 10, and
+  CL-HTTP's home page in under a second once logged in (5 to 6 s, and one
+  timeout, in the first minute after the boot).
 
 ### WiFi
 

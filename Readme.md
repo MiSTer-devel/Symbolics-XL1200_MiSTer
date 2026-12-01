@@ -25,7 +25,9 @@ image and runs Genera 8.3.
 
 ## What you need
 
-- The core and `MiSTer_xl1200` from [releases](releases/)
+- The core from [releases](releases/)
+- A nightly build of MiSTer's main program, for the network and the clock:
+  the newest `MiSTer_unstable_*` among [its builds](https://github.com/MiSTer-unstable-nightlies/Main_MiSTer/releases/tag/unstable-builds)
 - A disk image with Genera on it. The core can run a prebuilt one,
   `boot0.vhd.7z` (Genera 8.3 with its applications): search
   [archive.org](https://archive.org) for its SHA-1,
@@ -38,13 +40,13 @@ image and runs Genera 8.3.
 
 1. Copy the newest `XL1200_*.rbf` from [releases](releases/) to `_Computer`
    on the SD card.
-2. Copy [MiSTer_xl1200](releases/MiSTer_xl1200) to the root of the SD card,
+2. Copy the nightly build of the main program to the root of the SD card,
    next to `MiSTer`.
-3. Add to `MiSTer.ini`:
+3. Add to `MiSTer.ini`, with that file's name:
 
    ```
    [XL1200]
-   main=MiSTer_xl1200
+   main=MiSTer_unstable_20261130_14d873
    ```
 
 4. Put the disk image in `games/XL1200/` as `boot0.vhd`; the core mounts it
@@ -53,9 +55,9 @@ image and runs Genera 8.3.
 6. At the `FEP Command:` prompt type `Hello`, then `Boot`.
 7. When Genera is up, type `Login Lisp-Machine`.
 
-`MiSTer_xl1200` is MiSTer's main program with this core's network and clock
-added. Without it the core still runs, but Genera has no network and its
-clock is off by your time zone.
+The nightly builds of MiSTer's main program have this core's network and
+clock; its release of Oct 10 2026 doesn't. With that one the core still
+runs, but Genera has no network and its clock is off by your time zone.
 
 The Symbolics keys (Select, Function, Abort, Help and the rest) are on the
 function keys: [docs/keyboard.md](docs/keyboard.md).
@@ -96,7 +98,7 @@ Genera joins your LAN through the MiSTer, at an address you give it. Other
 machines can ping it and move files with FTP, and Genera's Terminal program
 opens telnet sessions on your LAN or beyond it.
 
-You need `MiSTer_xl1200` from [Setup](#setup), a free address on your LAN
+You need the nightly main program from [Setup](#setup), a free address on your LAN
 (Genera 8.3 has no DHCP) and your router's address. The prebuilt disk
 comes set to 192.168.50.92.
 
@@ -147,10 +149,10 @@ How it works: [docs/NOTES.md](docs/NOTES.md#network).
 ## Troubleshooting
 
 - "Unable to get time from the network or the calendar clock": set Clock to "28 years back".
-- Genera's time is off by your time zone: `MiSTer_xl1200` isn't running; check the `[XL1200]` lines in `MiSTer.ini`.
+- Genera's time is off by your time zone: the nightly main program isn't running; check the `[XL1200]` lines in `MiSTer.ini`.
 - Genera asks for the date right after the MiSTer starts: it booted before the MiSTer had the time from the network. Type the date, or start the core again.
 - No picture on direct video: the display has to take an 80 MHz, 54 kHz signal.
-- Genera doesn't answer ping: check `MiSTer_xl1200` and its `MiSTer.ini` lines, the Network option (`eth0` with a cable, `tap0` over WiFi) and that the address is on your LAN (the prebuilt disk's is 192.168.50.92).
+- Genera doesn't answer ping: check the nightly main program and its `MiSTer.ini` lines, the Network option (`eth0` with a cable, `tap0` over WiFi) and that the address is on your LAN (the prebuilt disk's is 192.168.50.92).
 - A connection beyond your LAN fails just after Genera starts: try again in a minute.
 - FTP connects but a transfer is refused: the client is in passive mode; use active mode.
 - No FEP prompt: a debug build's Debug line shows where it stopped, [docs/NOTES.md](docs/NOTES.md#debug-line).

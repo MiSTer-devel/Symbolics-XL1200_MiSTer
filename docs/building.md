@@ -7,9 +7,6 @@
 - [Verilator](https://verilator.org) 5.020 or newer, for the lint and the
   simulations
 - For the core, Quartus Prime Lite 17.0.2, MiSTer's version
-- For `MiSTer_xl1200`, the
-  [Arm GNU 10.2 toolchain](https://developer.arm.com/downloads/-/gnu-a)
-  (`gcc-arm-10.2-2020.11-x86_64-arm-none-linux-gnueabihf`)
 
 ## The core
 
@@ -69,14 +66,13 @@ The rest need an XL1200 FEP disk image:
   (`python3 tools/bootprom.py --device-prom PROM.bin`, its `--rom`) and its
   disk images as they are (`--disk`)
 
-## MiSTer_xl1200
+## MiSTer's main program
 
-MiSTer's main program with the core's Ethernet bridge and its clock as GMT:
-the `xl1200` branch
-of [jakesjews/Main_MiSTer](https://github.com/jakesjews/Main_MiSTer/tree/xl1200),
-or [tools/mister/Main_MiSTer-xl1200.patch](../tools/mister/Main_MiSTer-xl1200.patch)
-on [MiSTer-devel/Main_MiSTer](https://github.com/MiSTer-devel/Main_MiSTer).
-With the toolchain's `bin` on `PATH`, `make` there builds `bin/MiSTer`.
+The core's Ethernet bridge and its clock as GMT are in
+[MiSTer-devel/Main_MiSTer](https://github.com/MiSTer-devel/Main_MiSTer)
+(`support/xl1200`, pull request 1438, merged Nov 27 2026). Its nightly
+builds from that day on have them; its newest release, `MiSTer_20261010`,
+is older.
 
 ## Files that can't be in the repository
 

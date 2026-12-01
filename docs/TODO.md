@@ -70,9 +70,8 @@ In the order they'll be done. Bugs come first whenever they turn up.
      and loads the tests, the RTL runs them.
    - Gabriel and fib as speed regressions: cycle counts in Verilator, times
      on the MiSTer.
-3. Network, what's left after the wired port: the bridge into MiSTer's main
-   program upstream (a pull request); an Ethernet address per core. The
-   address, the gateway and WiFi are the user's to set, as the README's
+3. Network, what's left after the wired port: an Ethernet address per core.
+   The address, the gateway and WiFi are the user's to set, as the README's
    Network section has them
    ([NOTES.md](NOTES.md#setting-the-address-nov-10-2026)); no DHCP client
    and no tool that rewrites the image.

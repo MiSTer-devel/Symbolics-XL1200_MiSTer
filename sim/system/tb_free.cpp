@@ -8,9 +8,9 @@
 // No reference model; it prints what the console shows by saving the screen.
 //   ./obj_free/Vxl_machine DISK.dd SECONDS [AT-SECONDS TEXT] [SCREEN.pgm]
 // MENU=a,b,c,d: start as from MiSTer's menu: the framework's RESET up from
-// a to b and from c to d seconds (the official Main releasing the core, then
-// restarting as MiSTer_xl1200), the disk mounted after d (MENU_MOUNT=early:
-// before a, so the second reset can catch the machine busy).
+// a to b and from c to d seconds (Main releasing the core, then restarting
+// as the program a main= line names), the disk mounted after d
+// (MENU_MOUNT=early: before a, so the second reset can catch the machine busy).
 // XLCD=DISC.iso: that disc in the CD-ROM drive (SCSI address 2).
 // TEXT is typed from AT-SECONDS of simulated time ('|' is Return, a key
 // every 50 ms, 3 s after a Return, '~' waits 10 s, '^' is h-c-FUNCTION and
@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
   top->reset = 1;
   top->rtc_back28 = 1;
   top->net_ena = getenv("XLNET") != nullptr;
-  // hps_io TIMESTAMP: seconds since 1970, UTC as MiSTer_xl1200 sends it; bit 32 toggles
+  // hps_io TIMESTAMP: seconds since 1970, UTC as Main sends it; bit 32 toggles
   top->timestamp = (1ull << 32) | (uint32_t)time(nullptr);
   top->fw_reset = 0;
   for (int i = 0; i < 300; i++) tick();

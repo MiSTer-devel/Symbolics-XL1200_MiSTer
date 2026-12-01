@@ -64,7 +64,7 @@ wire   [1:0] buttons;
 wire [127:0] status;
 wire  [10:0] ps2_key;
 wire  [24:0] ps2_mouse;
-wire  [32:0] timestamp;    // seconds since 1970, from the main program (UTC with MiSTer_xl1200)
+wire  [32:0] timestamp;    // seconds since 1970, from the main program (UTC for this core)
 
 wire  [NT-1:0] img_mounted;
 wire           img_readonly;

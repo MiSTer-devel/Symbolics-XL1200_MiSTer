@@ -40,7 +40,7 @@ module xl_machine #(
   input  logic [2:0]  mouse_buttons,
   input  logic signed [9:0] mouse_dx,
   input  logic signed [9:0] mouse_dy,
-  input  logic [32:0] timestamp,       // hps_io TIMESTAMP: seconds since 1970 (UTC from MiSTer_xl1200), bit 32 toggles
+  input  logic [32:0] timestamp,       // hps_io TIMESTAMP: seconds since 1970 (UTC from Main), bit 32 toggles
   input  logic        rtc_back28,
   input  logic        net_ena,             // the OSD's Network is not Off
 
@@ -216,9 +216,9 @@ module xl_machine #(
   );
 
   // The framework's RESET (another core loading, or Main restarting: from
-  // the menu the official Main releases it, then restarts as MiSTer_xl1200
-  // and raises it again) must not cut a DDR3 transaction: MiSTer's safe
-  // terminator completes the one under way.  While RESET is up it forwards
+  // the menu Main releases it, then restarts as the program a `main=` line
+  // names and raises it again) must not cut a DDR3 transaction: MiSTer's
+  // safe terminator completes the one under way.  While RESET is up it forwards
   // nothing else but still passes the port's waitrequest back, so a command
   // started then would look taken and never be answered; the arbiter would
   // then give each later read's data to the master before it (the color

@@ -11,8 +11,8 @@
 // The clock runs from a once-a-second pulse and starts from MiSTer's
 // timestamp (hps_io TIMESTAMP, seconds since 1970). Genera reads the chip as
 // GMT and applies the site's time zone, so the timestamp has to be UTC:
-// MiSTer_xl1200 sends it that way, as the main program does for the NeXT and
-// HP 9000 cores (the stock main program sends local time). Every timestamp
+// Main sends it that way to this core, as it does for the NeXT and HP 9000
+// cores (to others it sends local time). Every timestamp
 // sent is taken until the machine sets the clock itself (W cleared), as the
 // NeXT core does: Main sends one when the core loads and one a minute after
 // that, so a core loaded before the MiSTer had its time from the network gets
